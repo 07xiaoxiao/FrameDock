@@ -7,8 +7,10 @@
 <p align="center"><strong>可自部署的 Muse API 网关</strong><br>用一个 API 接入文字对话、生图和视频。</p>
 
 <p align="center">
-  <a href="#快速开始">快速开始</a> · <a href="#api-接入">API 接入</a> · <a href="#部署">部署</a> · <a href="#许可证">MIT 许可证</a>
+  <strong><a href="https://muse.acctt.top/admin/login/">在线预览</a></strong> · <a href="#快速开始">快速开始</a> · <a href="#api-接入">API 接入</a> · <a href="#部署">部署</a> · <a href="#许可证">MIT 许可证</a>
 </p>
+
+<p align="center">在线预览打开 FrameDock 登录页，登录后可进入后台。</p>
 
 ## 功能
 
