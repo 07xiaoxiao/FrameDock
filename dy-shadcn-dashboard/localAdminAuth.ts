@@ -1,0 +1,600 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
+import { readFile } from 'node:fs/promises';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { resolve } from 'node:path';
+import { parseEnv } from 'node:util';
+import type { Plugin } from 'vite';
+import { localPeople } from './localPeople';
+import { localAdminSessions } from './localAdminSessions';
+import { localAdminOAuth } from './localAdminOAuth';
+import { createEmailAuth, normalizeEmail } from './localEmailAuth';
+import { localMuseLogin } from './localMuseLogin';
+import { localMuseApiTest } from './localMuseApiTest';
+import { museApiTestEndpoint } from './src/lib/muse-api-test';
+import { forwardMuseAdmin, museHeaders, observeLocalAudit, readJsonBody } from './localMuseAdmin';
+import { editableMenus, museMenuId, type MenuSettings } from './src/layouts/full/vertical/sidebar/management-menu';
+import { canAccessRoleMenu, validRolePermissions } from './src/lib/role-permissions';
+import { pagePermissionFor } from './localAdminPermissions';
+import { museInternalOrigin } from './localMuseOrigin';
+import { localExtensionImport } from './localExtensionImport';
+
+const sessionName = 'framedock_local_session';
+const sessionPattern = new RegExp('(?:^|;\\s*)' + sessionName + '=([a-f0-9]{64})(?:;|$)');
+const maxAge = 7 * 24 * 60 * 60;
+const digest = (value: string) => createHash('sha256').update(value).digest();
+
+async function loadMuseConfig() {
+  return parseEnv(await readFile(process.env.FRAMEDOCK_MUSE_ENV_FILE ?? resolve('../.env'), 'utf8'));
+}
+
+async function museClientKeys(req: IncomingMessage, keyId?: string, owner?: string) {
+  const config = await loadMuseConfig();
+  if (!config.MUSE2API_KEY) return Response.json({ error: '本机 Muse2API Key 尚未配置。' }, { status: 503 });
+  const headers = museHeaders(config.MUSE2API_KEY, owner);
+  let body: string | undefined;
+  if (req.method !== 'GET') {
+    if (req.headers['content-type']?.split(';', 1)[0] !== 'application/json') {
+      return Response.json({ error: '请求格式无效。' }, { status: 415 });
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 4096) return Response.json({ error: '请求内容过长。' }, { status: 413 });
+      chunks.push(chunk);
+    }
+    body = Buffer.concat(chunks).toString('utf8');
+    headers['Content-Type'] = 'application/json';
+  }
+  return fetch(museInternalOrigin + '/admin/client-keys' + (keyId ? '/' + keyId : ''), {
+    method: req.method, headers, body, redirect: 'error', signal: AbortSignal.timeout(8000),
+  });
+}
+
+async function museAccounts(req: IncomingMessage, requireProxy: boolean, owner?: string) {
+  const config = await loadMuseConfig();
+  if (!config.MUSE2API_KEY) throw new Error('Missing Muse2API key');
+  const headers = museHeaders(config.MUSE2API_KEY, owner);
+  let body: string | undefined;
+  if (req.method === 'POST') {
+    if (req.headers['content-type'] !== 'application/json') return Response.json({ error: '请求格式无效。' }, { status: 415 });
+    let input: Record<string, unknown>;
+    try {
+      input = await readJsonBody(req);
+    } catch {
+      return Response.json({ error: '请求格式无效。' }, { status: 400 });
+    }
+    const batch = typeof input.batch === 'string' ? input.batch.trim() : '';
+    const label = input.label == null ? '' : typeof input.label === 'string' ? input.label.trim() : null;
+    if (batch ? batch.length > 180000 : (label === null || label.length > 254 ||
+        typeof input.cookie_header !== 'string' || !input.cookie_header.trim() || /[\r\n]/.test(input.cookie_header))) {
+      return Response.json({ error: '请检查账号邮箱和 Cookie 格式。' }, { status: 400 });
+    }
+    if (requireProxy && !config.HTTPS_PROXY) throw new Error('Missing Muse2API proxy');
+    body = JSON.stringify({
+      ...(batch ? { batch } : { label, cookie_header: String(input.cookie_header).trim() }),
+      probe_on_import: true,
+      ...(config.HTTPS_PROXY ? { proxy: { server: config.HTTPS_PROXY } } : {}),
+    });
+    headers['Content-Type'] = 'application/json';
+  }
+  const response = await fetch(museInternalOrigin + '/admin/accounts', {
+    method: req.method, headers, body, redirect: 'error', signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    if (req.method === 'POST' && response.status === 400) {
+      return Response.json({ error: '无法读取 Cookie，请检查格式。' }, { status: 400 });
+    }
+    throw new Error('Muse2API request failed');
+  }
+  const result = await response.json();
+  if (req.method === 'POST') return Response.json({ warning: Boolean(result.warning), count: result.count }, { status: 201 });
+  return Response.json({
+    accounts: result.accounts.map((account: Record<string, unknown>) => ({
+      id: account.id, label: account.label, enabled: account.enabled !== false, ok: account.ok ?? null,
+      meta_email: account.meta_email, remark: account.remark, last_imported_at: account.last_imported_at,
+      checking: account.checking === true,
+      created_at: account.created_at, expires_at: account.expires_at,
+      proxy: account.proxy, proxy_status: account.proxy_status, quota: account.quota,
+      expires_estimated: account.expires_estimated, last_used: account.last_used,
+    })),
+  });
+}
+
+export function createAdminMiddleware(credentials: Record<string, string | undefined>) {
+  const username = credentials.DY_ADMIN_USERNAME;
+  const nickname = credentials.DY_ADMIN_NICKNAME?.trim() || username?.trim() || '管理员';
+  const password = credentials.DY_ADMIN_PASSWORD;
+  const sessionSecret = credentials.DY_ADMIN_SESSION_SECRET;
+  const expected = sessionSecret && sessionSecret.length >= 32 ? digest(sessionSecret) :
+    username && password && password.length >= 8 && digest(username + '\0' + password);
+  const publicOrigin = credentials.DY_ADMIN_PUBLIC_ORIGIN ? new URL(credentials.DY_ADMIN_PUBLIC_ORIGIN) : undefined;
+  if (publicOrigin && (publicOrigin.protocol !== 'https:' || publicOrigin.origin !== credentials.DY_ADMIN_PUBLIC_ORIGIN)) {
+    throw new Error('DY_ADMIN_PUBLIC_ORIGIN must be an HTTPS origin without a path');
+  }
+  const secureCookie = publicOrigin ? '; Secure' : '';
+  const stateDir = credentials.DY_ADMIN_STATE_DIR ?? '.local-data';
+  const sessions = localAdminSessions(resolve(stateDir, 'admin-sessions.sqlite'));
+  const oauth = localAdminOAuth(credentials, Boolean(publicOrigin));
+  const oauthLinks = new Map<string, { email: string; identity: string; expires: number; kind: 'owner' | 'member' }>();
+  const linkAge = 600;
+  const linkCookie = (value: string, age: number) =>
+    `framedock_oauth_link=${value}; Path=/api/local-admin/email; HttpOnly; SameSite=Strict; Max-Age=${age}${secureCookie}`;
+  const people = localPeople(resolve(credentials.DY_ADMIN_DATABASE_PATH || resolve(stateDir, 'people.sqlite')));
+  const emailAuth = createEmailAuth(credentials, people, sessions.ownerEmail);
+  if (publicOrigin && (!expected || !emailAuth)) {
+    throw new Error('Production login requires a session secret and SMTP.');
+  }
+  if (expected) people.initialize();
+  const museLogin = localMuseLogin(loadMuseConfig);
+  const extensionImport = localExtensionImport(loadMuseConfig, (session) =>
+    canAccessRoleMenu(roleFor(session), '/admin/accounts', 'modify'));
+  const emailSends = new Map<string, { failures: number; expiry: number }>();
+  const emailVerifications = new Map<string, { failures: number; expiry: number }>();
+
+  function roleFor(hash: Buffer) {
+    if (sessions.has(hash, Date.now())) return sessions.readRole('admin');
+    if (!people.memberSession(hash, Date.now())) return undefined;
+    const role = sessions.readRole('user');
+    return role?.enabled ? role : undefined;
+  }
+
+  function takeAttempt(store: typeof emailSends, client: string, time: number, limit: number) {
+    if (store.size >= 2048) {
+      for (const [ip, bucket] of store) if (bucket.expiry <= time) store.delete(ip);
+      if (store.size >= 2048 && !store.has(client)) return false;
+    }
+    const current = store.get(client);
+    if (current && current.expiry > time) {
+      if (current.failures >= limit) return false;
+      current.failures++;
+    } else store.set(client, { failures: 1, expiry: time + 60_000 });
+    return true;
+  }
+
+  function respond(res: ServerResponse, status: number, message?: string) {
+    res.statusCode = status;
+    if (message) res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(message ? JSON.stringify({ error: message }) : undefined);
+  }
+
+  function close() {
+    museLogin.close();
+    sessions.close();
+    people.close();
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse, next: () => void) {
+    const path = req.url?.split('?', 1)[0];
+    if (!path?.startsWith('/api/local-admin/')) return next();
+    res.setHeader('Cache-Control', 'no-store');
+    const host = req.headers.host ?? '';
+    const trustedHost = publicOrigin
+      ? host === publicOrigin.host && req.headers['x-forwarded-proto'] === 'https'
+      : /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+    if (!trustedHost ||
+      !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')) {
+      return respond(res, 403, '本地登录只允许从本机访问。');
+    }
+    const sameOrigin = req.headers.origin === (publicOrigin?.origin ?? 'http://' + host);
+    if (!expected) return respond(res, 503, '登录服务尚未配置会话密钥。');
+    const now = Date.now();
+    const forwarded = req.headers['x-real-ip'];
+    const client = publicOrigin && typeof forwarded === 'string' && isIP(forwarded) ? forwarded : 'local';
+    const token = req.headers.cookie?.match(sessionPattern)?.[1];
+    // Bind stored tokens to the current credentials without storing a password verifier in SQLite.
+    const sessionHash = (value: string) => createHash('sha256').update(value).update(expected).digest();
+    const tokenHash = token ? sessionHash(token) : undefined;
+    const issueSession = (additionalCookie?: string, personId?: number) => {
+      const nextToken = randomBytes(32).toString('hex');
+      const issuedAt = Date.now();
+      const digest = sessionHash(nextToken);
+      const expiresAt = issuedAt + maxAge * 1000;
+      if (personId === undefined) {
+        sessions.replace(tokenHash, digest, issuedAt, expiresAt);
+        if (tokenHash) people.removeSession(tokenHash);
+      } else {
+        if (!people.startSession(personId, tokenHash, digest, issuedAt, expiresAt)) return false;
+        if (tokenHash) sessions.remove(tokenHash);
+      }
+      const sessionCookie = `${sessionName}=${nextToken}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secureCookie}`;
+      res.setHeader('Set-Cookie', additionalCookie ? [additionalCookie, sessionCookie] : sessionCookie);
+      return true;
+    };
+    const awaitingOwner = Boolean(publicOrigin && emailAuth && !emailAuth.administratorConfigured);
+    if (path === '/api/local-admin/email' && req.method === 'GET') {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.end(JSON.stringify({ enabled: Boolean(!awaitingOwner && emailAuth &&
+        (emailAuth.administratorConfigured || sessions.readRole('user')?.enabled)),
+        ...(awaitingOwner ? { setupRequired: true } : {}) }));
+    }
+    const setup = path === '/api/local-admin/admin-setup';
+    if (setup && req.method === 'GET') {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.end(JSON.stringify({ enabled: Boolean(emailAuth && !emailAuth.administratorConfigured && sessions.setupAvailable(now)) }));
+    }
+    const setupAction = path.match(/^\/api\/local-admin\/admin-setup\/(send|verify)$/);
+    if (setupAction || path === '/api/local-admin/email/send' || path === '/api/local-admin/email/verify') {
+      if (req.method !== 'POST' || !sameOrigin) return respond(res, 403, '请求来源无效。');
+      if (!emailAuth) return respond(res, 503, '邮箱验证码服务暂未开通。');
+      if (!setupAction && awaitingOwner) return respond(res, 503, '请先完成首次部署的管理员邮箱绑定。');
+      if (req.headers['content-type']?.split(';', 1)[0] !== 'application/json') return respond(res, 415, '请求格式无效。');
+      const sending = path.endsWith('/send');
+      let input: Record<string, unknown>;
+      try { input = await readJsonBody(req, 2048); }
+      catch { return respond(res, 400, '请求格式无效。'); }
+      const ticket = setupAction && typeof input.setupToken === 'string' && /^[a-f0-9]{64}$/.test(input.setupToken)
+        ? digest(input.setupToken) : undefined;
+      if (setupAction && (emailAuth.administratorConfigured || !ticket || !sessions.validSetup(ticket, now))) {
+        return respond(res, 403, '专用链接已失效或管理员已绑定，请检查安装控制台。');
+      }
+      if (!setupAction && !emailAuth.isAdministratorLogin(input) && !sessions.readRole('user')?.enabled) {
+        return respond(res, 403, '此邮箱登录或注册暂不可用。');
+      }
+      if (sending ? !takeAttempt(emailSends, client, now, 4) || !takeAttempt(emailSends, 'all', now, 30)
+        : !takeAttempt(emailVerifications, client, now, 12)) {
+        return respond(res, 429, '请求过多，请稍后重试。');
+      }
+      if (sending) {
+        const result = await (ticket ? emailAuth.sendSetup(input, ticket.toString('hex')) : emailAuth.send(input));
+        if (result.status !== 200) return respond(res, result.status, result.message);
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.end(JSON.stringify({ retryAfter: 60 }));
+      }
+      if (ticket) {
+        const result = emailAuth.verifySetup(input, ticket.toString('hex'));
+        if (result.status === 400) return respond(res, 400, '请输入有效的邮箱和 6 位验证码。');
+        if (!result.email) return respond(res, 401, result.message || '验证码无效或已过期。');
+        if (!sessions.finishSetup(ticket, result.email, Date.now())) {
+          return respond(res, 403, '专用链接已失效或管理员已绑定。');
+        }
+        issueSession();
+        observeLocalAudit(res, loadMuseConfig, 'POST', 'login');
+        return respond(res, 200);
+      }
+      const linkKey = input.linkOAuth === true ? req.headers.cookie?.match(/(?:^|;\s*)framedock_oauth_link=([a-f0-9]{64})(?:;|$)/)?.[1] : undefined;
+      const link = linkKey ? oauthLinks.get(linkKey) : undefined;
+      if (input.linkOAuth === true && (!link || link.expires <= Date.now() ||
+          input.purpose !== 'login' || normalizeEmail(input.email) !== link.email ||
+          emailAuth.isAdministratorLogin(input) !== (link.kind === 'owner'))) {
+        return respond(res, 403, '请使用刚才授权的邮箱，或重新发起快捷登录绑定。');
+      }
+      const result = emailAuth.verify(input, link?.kind === 'member' ? link.identity : undefined);
+      if (result.status === 400) return respond(res, 400, '请输入有效的邮箱和 6 位验证码。');
+      if (!result.administrator && result.personId === undefined) {
+        return respond(res, result.status, result.message || '该邮箱已注册，请使用邮箱登录。');
+      }
+      let clearLink: string | undefined;
+      if (link && linkKey) {
+        oauthLinks.delete(linkKey);
+        if (result.administrator && link.kind === 'owner') {
+          sessions.linkOwnerOAuth(link.email, link.identity);
+        }
+        clearLink = linkCookie('', 0);
+      }
+      if (!issueSession(clearLink, result.personId)) {
+        return respond(res, 403, '该账号当前不可用，请联系管理员。');
+      }
+      observeLocalAudit(res, loadMuseConfig, 'POST', result.status === 201 ? 'users' : 'login');
+      return respond(res, result.status);
+    }
+    if (path === '/api/local-admin/oauth' || path.startsWith('/api/local-admin/oauth/')) {
+      let setupTicket: Buffer | undefined;
+      if (path === '/api/local-admin/oauth' && req.method === 'GET') {
+        const setupOptions = new URL(req.url ?? '', publicOrigin ?? 'http://' + host).searchParams.get('setup') === '1';
+        if (setupOptions ? !awaitingOwner || !sessions.setupAvailable(now) : awaitingOwner) {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          return res.end(JSON.stringify({ providers: [] }));
+        }
+      }
+      const hasSetupBody = req.headers['content-type']?.split(';', 1)[0] === 'application/json';
+      if (req.method === 'POST' && path.endsWith('/start') && (awaitingOwner || hasSetupBody)) {
+        if (!sameOrigin) return respond(res, 403, '请求来源无效。');
+        if (!awaitingOwner || !hasSetupBody) return respond(res, 403, '请使用有效的首次绑定链接。');
+        let input: Record<string, unknown>;
+        try { input = await readJsonBody(req, 2048); }
+        catch { return respond(res, 400, '请求格式无效。'); }
+        const rawTicket = input.setupToken;
+        setupTicket = typeof rawTicket === 'string' && /^[a-f0-9]{64}$/.test(rawTicket) ? digest(rawTicket) : undefined;
+        if (!setupTicket || !sessions.validSetup(setupTicket, now)) {
+          return respond(res, 403, '请使用有效的首次绑定链接。');
+        }
+      }
+      return oauth(req, res, path, {
+        origin: publicOrigin?.origin ?? 'http://' + host, sameOrigin,
+        setupTicket,
+        finish: ({ provider, identity, name, email }, clearCookie, ticket) => {
+          function requestLink(kind: 'owner' | 'member', email: string) {
+            const now = Date.now();
+            for (const [key, entry] of oauthLinks) if (entry.expires <= now) oauthLinks.delete(key);
+            if (oauthLinks.size >= 2048) throw new Error('Too many pending OAuth confirmations');
+            const key = randomBytes(32).toString('hex');
+            oauthLinks.set(key, { email, identity, expires: now + linkAge * 1000, kind });
+            res.setHeader('Set-Cookie', [clearCookie, linkCookie(key, linkAge)]);
+            return kind === 'owner' ? 'owner-link' as const : 'member-link' as const;
+          }
+          if (ticket) {
+            if (!awaitingOwner) return 'setup-expired';
+            if (!email) return 'setup-no-email';
+            if (!sessions.finishSetup(ticket, email, Date.now(), identity)) return 'setup-expired';
+            issueSession(clearCookie);
+            return 'signed-in';
+          }
+          if (awaitingOwner) return 'setup-expired';
+          const owner = sessions.ownerOAuth();
+          const linkedOwner = owner && emailAuth?.isAdministratorLogin({ email: owner.email, purpose: 'login' }) ? owner : undefined;
+          if (linkedOwner && (linkedOwner.identity === identity || sessions.ownerOAuthAlias(identity) === linkedOwner.email)) {
+            issueSession(clearCookie);
+            return 'signed-in';
+          }
+          if (email && emailAuth?.isAdministratorLogin({ email, purpose: 'login' })) {
+            // Google is the mailbox provider for Gmail. Use its verified claim to restore
+            // a previously initialized owner, then require the persisted subject on future logins.
+            if (!linkedOwner && provider === 'google' && email.endsWith('@gmail.com') && sessions.ownerEmail() === email) {
+              sessions.linkOwnerOAuth(email, identity);
+              if (sessions.ownerOAuth()?.identity !== identity) return 'inactive';
+              issueSession(clearCookie);
+              return 'signed-in';
+            }
+            return requestLink('owner', email);
+          }
+          if (!sessions.readRole('user')?.enabled) return 'inactive';
+          const personId = people.oauthMember(identity, name, email);
+          if (personId === 'confirm-email' && email) return requestLink('member', email);
+          return typeof personId === 'number' && issueSession(clearCookie, personId) ? 'signed-in' : 'inactive';
+        },
+        recordLogin: () => observeLocalAudit(res, loadMuseConfig, 'POST', 'login'),
+      });
+    }
+    if (path === '/api/local-admin/muse-extension-import' && publicOrigin) {
+      const response = await extensionImport.redeem(req);
+      res.statusCode = response.status;
+      response.headers.forEach((value, name) => res.setHeader(name, value));
+      return res.end(await response.text());
+    }
+    const administrator = Boolean(tokenHash && sessions.has(tokenHash, now));
+    const member = tokenHash && !administrator ? people.memberSession(tokenHash, now) : undefined;
+    const memberRole = member ? sessions.readRole('user') : undefined;
+    const role = administrator ? sessions.readRole('admin') : memberRole?.enabled ? memberRole : undefined;
+    const signedIn = Boolean(administrator || member && role);
+    if (path === '/api/local-admin/session' && req.method === 'GET') {
+      if (!signedIn) return respond(res, 401);
+      res.setHeader('X-FrameDock-Nickname', encodeURIComponent(member?.name ?? nickname));
+      res.setHeader('X-FrameDock-Role', administrator ? 'admin' : 'user');
+      const readable = Object.keys(role?.permissions ?? {}).filter((page) =>
+        (administrator || page !== '/admin/roles') && canAccessRoleMenu(role, page));
+      res.setHeader('X-FrameDock-Readable-Menus', readable.join(','));
+      return respond(res, 204);
+    }
+    const roleRoute = path.match(/^\/api\/local-admin\/roles(?:\/(admin|user))?$/);
+    if (roleRoute) {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      if (!administrator) return respond(res, 403, '仅管理员可以管理角色。');
+      const code = roleRoute[1] === 'admin' || roleRoute[1] === 'user' ? roleRoute[1] : undefined;
+      if (!code && req.method === 'GET') {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.end(JSON.stringify({ roles: sessions.listRoles() }));
+      }
+      if (!code || req.method !== 'PATCH') return respond(res, 405);
+      if (!sameOrigin) return respond(res, 403, '请求来源无效。');
+      if (req.headers['content-type']?.split(';', 1)[0] !== 'application/json') return respond(res, 415, '请求格式无效。');
+      let payload: Record<string, unknown>;
+      try { payload = await readJsonBody(req, 4096); }
+      catch { return respond(res, 400, '角色设置格式无效。'); }
+      const { name, description, enabled, permissions } = payload;
+      if ((name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 40)) ||
+          (description !== undefined && (typeof description !== 'string' || description.trim().length > 200)) ||
+          (enabled !== undefined && typeof enabled !== 'boolean') ||
+          (permissions !== undefined && !validRolePermissions(permissions)) ||
+          Object.keys(payload).some((field) => !['name', 'description', 'enabled', 'permissions'].includes(field)) ||
+          (name === undefined && description === undefined && enabled === undefined && permissions === undefined)) {
+        return respond(res, 400, '请检查角色资料或菜单权限。');
+      }
+      if (!sessions.has(tokenHash, Date.now())) return respond(res, 401, '请先登录后台。');
+      const role = sessions.updateRole(code, { name: name?.trim(), description: description?.trim(), enabled, permissions });
+      if (!role) return respond(res, 404, '角色不存在。');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.end(JSON.stringify({ role }));
+    }
+    const permission = pagePermissionFor(path, req.method);
+    if (permission) {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      if ((!administrator && /^\/api\/local-admin\/muse-admin\/apikey(?:\/|$)/.test(path)) ||
+          !canAccessRoleMenu(role, ...permission)) return respond(res, 403, '当前角色没有此菜单权限。');
+    }
+    if (path === '/api/local-admin/menu-settings') {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      if (req.method === 'PUT') {
+        if (!sameOrigin) return respond(res, 403, '请求来源无效。');
+        if (req.headers['content-type']?.split(';', 1)[0] !== 'application/json') return respond(res, 415, '请求格式无效。');
+        let payload: Record<string, unknown>;
+        try { payload = await readJsonBody(req, 16384); }
+        catch { return respond(res, 400, '菜单配置格式无效。'); }
+        const { version, settings } = payload;
+        if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0 ||
+            !settings || typeof settings !== 'object' || Array.isArray(settings)) {
+          return respond(res, 400, '菜单配置格式无效。');
+        }
+        const normalized: MenuSettings = {};
+        for (const [id, value] of Object.entries(settings as Record<string, unknown>)) {
+          const item = editableMenus.find((row) => row.id === id);
+          if (!item || !value || typeof value !== 'object' || Array.isArray(value)) return respond(res, 400, '有无效菜单。');
+          const { name, hidden, order } = value as Record<string, unknown>;
+          if ((name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 40)) ||
+              (hidden !== undefined && typeof hidden !== 'boolean') ||
+              (order !== undefined && (typeof order !== 'number' || !Number.isInteger(order) || order < 0 || order > 999))) {
+            return respond(res, 400, '请检查菜单名称、显示状态和顺序。');
+          }
+          normalized[id] = {
+            name: !item.locked && name !== undefined ? name.trim() : undefined,
+            hidden: !item.locked && hidden === true ? true : undefined,
+            order: id !== museMenuId ? order : undefined,
+          };
+        }
+        if (!canAccessRoleMenu(roleFor(tokenHash), '/admin/menus', 'modify')) return respond(res, 403, '当前角色没有此菜单权限。');
+        if (!sessions.saveMenuSettings(version, JSON.stringify(normalized))) {
+          return respond(res, 409, '菜单已在其他页面修改，请重新加载后再编辑。');
+        }
+      } else if (req.method !== 'GET') return respond(res, 405);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.end(JSON.stringify(sessions.readMenuSettings()));
+    }
+    const museAdminPrefix = '/api/local-admin/muse-admin/';
+    if (path.startsWith(museAdminPrefix)) {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      if (!permission) return respond(res, 404, '接口不存在。');
+      if (req.method !== 'GET' && !sameOrigin) return respond(res, 403, '请求来源无效。');
+      try {
+        const config = await loadMuseConfig();
+        if (!config.MUSE2API_KEY) return respond(res, 503, '本机 Muse2API Key 尚未配置。');
+        const result = await forwardMuseAdmin(req, path.slice(museAdminPrefix.length - 1), config.MUSE2API_KEY, member?.owner);
+        res.statusCode = result.status;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(await result.text());
+      } catch {
+        respond(res, 502, 'Muse2API 暂不可用，或操作已超时。请刷新状态后再重试。');
+      }
+      return;
+    }
+    if (path === '/api/local-admin/usage-stats') {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      if (req.method !== 'GET') return respond(res, 405);
+      try {
+        const config = await loadMuseConfig();
+        if (!config.MUSE2API_KEY) return respond(res, 503, '本机 Muse2API Key 尚未配置。');
+        const target = new URL(museInternalOrigin + '/admin/usage-stats');
+        const query = new URLSearchParams(req.url?.split('?')[1]);
+        for (const name of ['days', 'model', 'key_id']) {
+          const value = query.get(name);
+          if (value) target.searchParams.set(name, value);
+        }
+        const result = await fetch(target, {
+          headers: museHeaders(config.MUSE2API_KEY, member?.owner),
+          redirect: 'error', signal: AbortSignal.timeout(8000),
+        });
+        const body = await result.text();
+        res.statusCode = result.status;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(body);
+      } catch {
+        respond(res, 502, 'Muse2API 暂不可用，请检查本机服务。');
+      }
+      return;
+    }
+    const clientKeyRoute = path.match(/^\/api\/local-admin\/client-keys(?:\/([a-f0-9]{32}))?$/);
+    if (clientKeyRoute) {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      const keyId = clientKeyRoute[1];
+      if (keyId ? req.method !== 'PATCH' : req.method !== 'GET' && req.method !== 'POST') return respond(res, 405);
+      if (req.method !== 'GET' && !sameOrigin) return respond(res, 403, '请求来源无效。');
+      try {
+        const result = await museClientKeys(req, keyId, member?.owner);
+        const body = await result.text();
+        res.statusCode = result.status;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(body);
+      } catch {
+        respond(res, 502, 'Muse2API 暂不可用，请检查本机服务。');
+      }
+      return;
+    }
+    if (path === museApiTestEndpoint) {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      if (req.method !== 'POST') return respond(res, 405);
+      if (!sameOrigin) return respond(res, 403, '请求来源无效。');
+      const result = await localMuseApiTest(req, loadMuseConfig, () =>
+        canAccessRoleMenu(roleFor(tokenHash), '/admin/api-test', 'modify'), member?.owner);
+      res.statusCode = result.status;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(await result.text());
+      return;
+    }
+    if (path === '/api/local-admin/muse-login') {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      if (publicOrigin) {
+        if (req.method !== 'GET' && !sameOrigin) return respond(res, 403, '请求来源无效。');
+        if (req.method === 'POST') {
+          const result = extensionImport.start(tokenHash, member?.owner);
+          res.statusCode = result.status;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          return res.end(await result.text());
+        }
+        if (req.method !== 'GET' && req.method !== 'DELETE') return respond(res, 405);
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.end(JSON.stringify(req.method === 'DELETE' ? extensionImport.cancel(tokenHash) : extensionImport.status(tokenHash)));
+      }
+      if (req.method !== 'GET' && !sameOrigin) return respond(res, 403, '请求来源无效。');
+      const result = await museLogin.handle(req.method ?? '', tokenHash.toString('hex'), member?.owner);
+      res.statusCode = result.status;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(await result.text());
+      return;
+    }
+    if (path === '/api/local-admin/muse-accounts') {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      if (req.method !== 'GET' && req.method !== 'POST') return respond(res, 405);
+      if (req.method === 'POST' && !sameOrigin) return respond(res, 403, '请求来源无效。');
+      try {
+        const result = await museAccounts(req, !publicOrigin, member?.owner);
+        res.statusCode = result.status;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(await result.text());
+      } catch {
+        return respond(res, 502, 'Muse2API 暂不可用，请检查本机服务。');
+      }
+      return;
+    }
+    const peopleRoute = path.match(/^\/api\/local-admin\/(users|employees)(?:\/(\d+))?$/);
+    if (peopleRoute) {
+      if (!tokenHash || !signedIn) return respond(res, 401, '请先登录后台。');
+      if (req.method !== 'GET' && !sameOrigin) {
+        return respond(res, 403, '请求来源无效。');
+      }
+      if (peopleRoute[1] === 'users' && req.method && ['POST', 'PATCH', 'DELETE'].includes(req.method)) {
+        observeLocalAudit(res, loadMuseConfig, req.method, 'users', peopleRoute[2]);
+      }
+      return people.handle(req, res, peopleRoute[1], peopleRoute[2]);
+    }
+    if (req.method !== 'POST' || !sameOrigin) {
+      return respond(res, 403, '请求来源无效。');
+    }
+    if (path === '/api/local-admin/logout') {
+      if (tokenHash) {
+        if (signedIn) observeLocalAudit(res, loadMuseConfig, 'POST', 'logout');
+        sessions.remove(tokenHash);
+        people.removeSession(tokenHash);
+        extensionImport.cancel(tokenHash, true);
+        museLogin.cancelFor(tokenHash.toString('hex'));
+      }
+      res.setHeader('Set-Cookie', `${sessionName}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secureCookie}`);
+      return respond(res, 204);
+    }
+    return respond(res, 404, '接口不存在。');
+  }
+
+  function middleware(req: IncomingMessage, res: ServerResponse, next: () => void) {
+    void handle(req, res, next).catch(() => {
+      if (!res.headersSent) respond(res, 503, '本机登录服务暂不可用，请重试。');
+      else res.end();
+    });
+  }
+
+  return { middleware, close };
+}
+
+export function localAdminAuth(credentials: Record<string, string>): Plugin {
+  const { middleware, close } = createAdminMiddleware(credentials);
+  return {
+    name: 'local-admin-auth',
+    configureServer(server) {
+      server.middlewares.use(middleware);
+      server.httpServer?.once('close', close);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware);
+      server.httpServer.once('close', close);
+    },
+  };
+}

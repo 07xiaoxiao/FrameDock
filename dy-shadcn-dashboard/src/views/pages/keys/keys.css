@@ -1,0 +1,87 @@
+.client-keys-toolbar {
+  margin-bottom: 12px;
+}
+
+.client-keys-page .client-keys-toolbar :is(label, [data-slot="button"], [data-slot="select-trigger"]),
+body:has(.client-keys-page) [data-slot="select-content"],
+.generate-key-dialog :is([data-slot="button"], [data-slot="dialog-close"], [data-slot="input"]) {
+  border-radius: 0;
+}
+
+.client-keys-page .admin-list thead th {
+  height: 34px;
+}
+
+.client-keys-page .admin-list :is(th[scope="colgroup"], .key-model-cell) {
+  border-inline: 1px solid var(--border);
+  text-align: center;
+}
+
+.client-keys-page .admin-list tbody tr {
+  height: 43px;
+}
+
+.client-keys-page .admin-list td[colspan] {
+  height: 35px;
+  padding-block: 4px;
+}
+
+.key-status-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+
+.key-status-dot[data-enabled="true"] {
+  background: #2d9f4e;
+}
+
+[data-slot="dialog-overlay"].generate-key-backdrop {
+  background: rgb(0 0 0 / 40%);
+  backdrop-filter: none;
+}
+
+[data-slot="dialog-content"].generate-key-dialog {
+  width: min(530px, calc(100% - 32px));
+  max-width: none;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  padding: 0;
+  background: var(--background);
+  box-shadow: none;
+}
+
+.generate-key-dialog [data-slot="dialog-header"] {
+  gap: 5px;
+  border-bottom: 1px solid var(--border);
+  padding: 16px 20px;
+}
+
+.generate-key-fields {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+.generated-key-value {
+  min-width: 0;
+  user-select: all;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  padding: 10px;
+  background: var(--muted);
+}
+
+.generate-key-dialog [data-slot="dialog-footer"] {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  margin: 0;
+  border-radius: 0;
+  padding: 12px 20px;
+  background: var(--background);
+}
