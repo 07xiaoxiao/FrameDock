@@ -74,6 +74,6 @@ Thumbs.db
 
 # Independent generation queue settings
 data/generation-queue.json
-dy-shadcn-dashboard/dist-ssr/
-dy-shadcn-dashboard/dist-admin-setup/
-dy-shadcn-dashboard/*.tsbuildinfo
+dashboard/dist-ssr/
+dashboard/dist-admin-setup/
+dashboard/*.tsbuildinfo

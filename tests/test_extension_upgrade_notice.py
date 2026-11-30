@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ExtensionReleaseTest(TestCase):
     def test_legacy_console_links_to_framedock_extension(self):
-        manifest = json.loads((ROOT / 'framedock-extension' / 'manifest.json').read_text(encoding='utf-8'))
+        manifest = json.loads((ROOT / 'browser-extension' / 'manifest.json').read_text(encoding='utf-8'))
         html = (ROOT / 'admin.html').read_text(encoding='utf-8')
         self.assertTrue(manifest['name'].startswith('FrameDock'))
         self.assertIn('href="/admin/extension"', html)

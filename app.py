@@ -145,7 +145,7 @@ app.add_middleware(CORSMiddleware,
 store = Store(CFG)
 client_keys = ClientKeys(os.path.join(CFG.data_dir, "client-keys.sqlite"),
                          os.environ.get("FRAMEDOCK_PEOPLE_DB",
-                                        os.path.join(os.path.dirname(__file__), "dy-shadcn-dashboard", ".local-data", "people.sqlite")))
+                                        os.path.join(os.path.dirname(__file__), "dashboard", ".local-data", "people.sqlite")))
 app.add_middleware(ClientKeyUsageMiddleware, key_store=client_keys, master_key=lambda: CFG.api_key)
 engine = MuseEngine(CFG)
 engine.proxy_resolver = lambda aid: (store.get_account(aid) or {}).get("proxy")
@@ -2927,7 +2927,7 @@ def cookie_helper():
 @app.get("/framedock-muse-extension.zip", include_in_schema=False)
 def extension_zip():
     """Package the FrameDock login helper as a ZIP."""
-    src = os.path.join(BASE_DIR, "framedock-extension")
+    src = os.path.join(BASE_DIR, "browser-extension")
     if not os.path.isdir(src):
         raise HTTPException(404, "扩展目录缺失")
     buf = io.BytesIO()
@@ -2950,7 +2950,7 @@ def extension_zip():
 @app.get("/admin/extension/files")
 def extension_files():
     """列出扩展目录内容（前端展示用）。"""
-    src = os.path.join(BASE_DIR, "framedock-extension")
+    src = os.path.join(BASE_DIR, "browser-extension")
     if not os.path.isdir(src):
         raise HTTPException(404, "扩展目录缺失")
     files = []

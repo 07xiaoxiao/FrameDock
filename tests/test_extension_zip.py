@@ -11,7 +11,7 @@ import app
 
 
 def main():
-    source_root = Path(app.BASE_DIR) / "framedock-extension"
+    source_root = Path(app.BASE_DIR) / "browser-extension"
     source_names = {
         path.relative_to(source_root).as_posix()
         for path in source_root.rglob("*")

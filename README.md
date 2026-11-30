@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="dy-shadcn-dashboard/public/framedock-mark.png" alt="FrameDock" width="80">
+  <img src="dashboard/public/framedock-mark.png" alt="FrameDock" width="80">
 </p>
 
 <h1 align="center">FrameDock</h1>
@@ -31,10 +31,10 @@
    python -m uvicorn app:app --host 127.0.0.1 --port 18610
    ```
 
-3. 在 `dy-shadcn-dashboard` 创建 `.env.local`，设置至少 32 个字符的随机会话密钥 `DY_ADMIN_SESSION_SECRET`、接收管理员验证码的 `DY_ADMIN_LOGIN_EMAIL`，以及[发信配置](#邮箱验证码注册和登录)。启动后打开终端显示的 Vite 地址并访问 `/admin/login/`。
+3. 在 `dashboard` 创建 `.env.local`，设置至少 32 个字符的随机会话密钥 `DY_ADMIN_SESSION_SECRET`、接收管理员验证码的 `DY_ADMIN_LOGIN_EMAIL`，以及[发信配置](#邮箱验证码注册和登录)。启动后打开终端显示的 Vite 地址并访问 `/admin/login/`。
 
    ```sh
-   cd dy-shadcn-dashboard
+   cd dashboard
    npm ci
    npm run dev
    ```
@@ -52,7 +52,7 @@ curl http://127.0.0.1:18610/v1/chat/completions \
 
 ## GitHub 和 Google 快捷登录
 
-在各自平台注册 OAuth 客户端，并将凭证填入后台服务的私有环境文件。本机使用 `dy-shadcn-dashboard/.env.local`，systemd 部署使用 `/etc/framedock-muse/admin.env`。
+在各自平台注册 OAuth 客户端，并将凭证填入后台服务的私有环境文件。本机使用 `dashboard/.env.local`，systemd 部署使用 `/etc/framedock-muse/admin.env`。
 
 | 登录方式 | 环境变量 | 回调路径 |
 | --- | --- | --- |
@@ -104,8 +104,10 @@ Base URL 为部署地址加 `/v1`。客户端请求使用 `Authorization: Bearer
 
 - [`deploy/framedock`](deploy/framedock) 提供 Linux systemd 和 Nginx 示例。部署时按实际域名和安装路径调整，API 与后台服务监听本机，HTTPS 由 Nginx 提供。后台使用 `npm run build` 和 `npm run build:admin` 构建。若沿用示例的 API 端口，在后台服务环境中设置 `FRAMEDOCK_MUSE_INTERNAL_ORIGIN=http://127.0.0.1:18710`，并用 `FRAMEDOCK_MUSE_ENV_FILE` 指向 API 服务实际使用的 `.env` 文件。
 - 安装 FFmpeg 可在媒体库生成视频缩略图。根目录的 Docker Compose 适合单独启动 Python API，完整的双语后台使用上面的部署示例。
-- [`framedock-extension`](framedock-extension) 是 Chrome 和 Edge 登录扩展的源码。自建站点使用前，将扩展清单和后台脚本中的 FrameDock HTTPS 源地址改为自己的部署地址。
+- [`browser-extension/`](browser-extension) 是 Chrome 和 Edge 登录扩展的源码。自建站点使用前，将扩展清单和后台脚本中的 FrameDock HTTPS 源地址改为自己的部署地址。
 - 版本号及更新说明见 [`framedock-release.json`](framedock-release.json)，异步生成的超时和排队行为见 [`GENERATION_QUEUE.md`](GENERATION_QUEUE.md)。
+
+已有本地部署迁移目录后，把原后台目录中的 `.env.local` 和 `.local-data/` 移到 `dashboard/`，以继续使用已有登录配置和数据。使用自定义状态目录的实例沿用原有配置。
 
 ## 许可证
 

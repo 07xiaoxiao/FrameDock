@@ -2,7 +2,7 @@
 
 Update `framedock-release.json` with the version, release date, and user-facing changes when preparing a FrameDock release. Package the manifest with the API and dashboard from the same release. The service settings page reads the manifest from the installed release.
 
-From a clean checkout, install Python dependencies with `python -m pip install -r requirements.txt` and run the offline regression scripts in `.github/workflows/verify.yml`. In `dy-shadcn-dashboard`, run `npm ci`, `npm run lint`, `npm run build`, `npm run build:admin`, and `npm run build:admin-setup`.
+From a clean checkout, install Python dependencies with `python -m pip install -r requirements.txt` and run the offline regression scripts in `.github/workflows/verify.yml`. In `dashboard`, run `npm ci`, `npm run lint`, `npm run build`, `npm run build:admin`, and `npm run build:admin-setup`.
 
 Deploy a new release through the same process used for the instance. For the FrameDock systemd deployment, stage the API and dashboard in a new release directory, switch `current`, and restart the API service. The settings page has no remote update channel.
 

@@ -28,13 +28,13 @@ def js_constant(path: Path, name: str):
 engine = python_constant(ROOT / "engine.py", "ESSENTIAL_COOKIES")
 store = python_constant(ROOT / "store.py", "ESSENTIAL_COOKIES")
 helper = python_constant(ROOT / "tools/get_muse_cookie.py", "ESSENTIAL")
-extension = js_constant(ROOT / "extension/popup.js", "ESSENTIAL")
+extension = js_constant(ROOT / "tools/legacy-extension/popup.js", "ESSENTIAL")
 userscript = js_constant(ROOT / "tools/muse2api_cookie_importer.user.js", "ESSENTIAL")
 
 assert engine == store == helper == extension == userscript == EXPECTED_IMPORT, (
     engine, store, helper, extension, userscript)
 assert "hatch_gw" not in engine + helper + extension + userscript
-manifest = json.loads((ROOT / "extension/manifest.json").read_text(encoding="utf-8"))
+manifest = json.loads((ROOT / "tools/legacy-extension/manifest.json").read_text(encoding="utf-8"))
 assert tuple(map(int, manifest["version"].split("."))) >= (1, 0, 1)
 admin = (ROOT / "admin.html").read_text(encoding="utf-8")
 assert "muse.ai 的 4 条核心 cookie" not in admin

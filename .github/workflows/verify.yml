@@ -15,10 +15,13 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: dy-shadcn-dashboard/package-lock.json
+          cache-dependency-path: dashboard/package-lock.json
       - run: python -m pip install -r requirements.txt
       - run: python tests/test_account_ownership.py
       - run: python tests/test_async_images.py
       - run: python tests/test_video_recovery.py
+      - run: python tests/test_extension_zip.py
+      - run: python tests/test_cookie_requirements.py
+      - run: node tests/test_extension_cookie_store.mjs
       - run: npm ci && npm run lint && npm run build && npm run build:admin && npm run build:admin-setup
-        working-directory: dy-shadcn-dashboard
+        working-directory: dashboard

@@ -35,10 +35,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 复制代码与必要目录
 COPY admin.html app.py cdp.py client_keys.py config.py direct_chat.py direct_media.py engine.py store.py proxy.py generation_timing.py resource_scope.py thumbnails.py framedock-release.json ./
 COPY deploy/ ./deploy/
-COPY framedock-extension/ ./framedock-extension/
+COPY browser-extension/ ./browser-extension/
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY LICENSES/ ./LICENSES/
-COPY dy-shadcn-dashboard/LICENSE ./dy-shadcn-dashboard/LICENSE
+COPY dashboard/LICENSE ./dashboard/LICENSE
 
 # 创建持久化数据目录
 RUN mkdir -p /app/data/media /app/data/downloads /root/muse2api-profiles

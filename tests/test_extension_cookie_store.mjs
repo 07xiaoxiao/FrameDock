@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const source = fs.readFileSync(new URL('../extension/popup.js', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../tools/legacy-extension/popup.js', import.meta.url), 'utf8');
 const cookie = (value, extra = {}) => ({name: 'hatch_sess', value, domain: '.muse.ai', path: '/', httpOnly: true, ...extra});
 
 function fixture({incognito = false, tab = true, stores, cookies, language = 'zh-CN'} = {}) {

@@ -6,9 +6,9 @@ Wants=framedock-muse-api.service
 [Service]
 User=framedock-muse
 Group=framedock-muse
-WorkingDirectory=/opt/framedock-muse/current/dy-shadcn-dashboard
+WorkingDirectory=/opt/framedock-muse/current/dashboard
 EnvironmentFile=/etc/framedock-muse/admin.env
-ExecStart=/usr/local/bin/node /opt/framedock-muse/current/dy-shadcn-dashboard/dist-ssr/localAdminServer.js
+ExecStart=/usr/local/bin/node /opt/framedock-muse/current/dashboard/dist-ssr/localAdminServer.js
 Restart=on-failure
 RestartSec=3
 UMask=0077
