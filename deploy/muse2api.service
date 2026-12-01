@@ -10,11 +10,11 @@ Group=ubuntu
 WorkingDirectory=/opt/muse2api
 Environment=HOME=/home/ubuntu
 Environment=PATH=/snap/bin:/usr/local/bin:/usr/bin:/bin
-Environment=MUSE2API_HOME=/opt/muse2api
-Environment=MUSE2API_PORT=18610
-Environment=MUSE2API_CDP_PORT=19210
-Environment=MUSE2API_CHROMIUM=/snap/bin/chromium
-Environment=MUSE2API_HOME_DIR=/home/ubuntu
+Environment=FRAMEDOCK_HOME=/opt/muse2api
+Environment=FRAMEDOCK_PORT=18610
+Environment=FRAMEDOCK_CDP_PORT=19210
+Environment=FRAMEDOCK_CHROMIUM=/snap/bin/chromium
+Environment=FRAMEDOCK_HOME_DIR=/home/ubuntu
 EnvironmentFile=-/opt/muse2api/.env
 ExecStart=/opt/muse2api/venv/bin/python -m uvicorn app:app --host 0.0.0.0 --port 18610
 Restart=always

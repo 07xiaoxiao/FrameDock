@@ -3,14 +3,14 @@ FROM python:3.11-slim-bookworm
 # 基础环境与 Chromium 安装
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
-    MUSE2API_HOME=/app \
-    MUSE2API_HOST=0.0.0.0 \
-    MUSE2API_PORT=18610 \
-    MUSE2API_CHROMIUM=/usr/bin/chromium \
-    MUSE2API_CDP_PORT=19210
+    FRAMEDOCK_HOME=/app \
+    FRAMEDOCK_HOST=0.0.0.0 \
+    FRAMEDOCK_PORT=18610 \
+    FRAMEDOCK_CHROMIUM=/usr/bin/chromium \
+    FRAMEDOCK_CDP_PORT=19210
 
 ARG BUILD_SHA=
-ENV MUSE2API_BUILD_SHA=$BUILD_SHA
+ENV FRAMEDOCK_BUILD_SHA=$BUILD_SHA
 LABEL org.opencontainers.image.revision=$BUILD_SHA
 
 WORKDIR /app

@@ -520,7 +520,7 @@
       <h4>2. 对话 / 写代码</h4>
       <pre class="code"><span class="cp" onclick="cp(this)">复制</span><span class="c"># 非流式</span>
 curl -X POST <span class="s">"BASE/v1/chat/completions"</span> \
-  -H <span class="s">"Authorization: Bearer $MUSE2API_KEY"</span> \
+  -H <span class="s">"Authorization: Bearer $FRAMEDOCK_KEY"</span> \
   -H <span class="s">"Content-Type: application/json"</span> \
   -d <span class="s">'{"model":"muse-spark","messages":[{"role":"user","content":"写一个 Python 快排"}]}'</span>
 
@@ -528,7 +528,7 @@ curl -X POST <span class="s">"BASE/v1/chat/completions"</span> \
 
       <h4>3. 生图（curl）</h4>
       <pre class="code"><span class="cp" onclick="cp(this)">复制</span>curl -X POST <span class="s">"BASE/v1/images/generations"</span> \
-  -H <span class="s">"Authorization: Bearer $MUSE2API_KEY"</span> \
+  -H <span class="s">"Authorization: Bearer $FRAMEDOCK_KEY"</span> \
   -H <span class="s">"Content-Type: application/json"</span> \
   -d <span class="s">'{"prompt":"一只戴宇航头盔的柴犬","size":"1:1","response_format":"url"}'</span>
 
@@ -544,13 +544,13 @@ curl -X POST <span class="s">"BASE/v1/chat/completions"</span> \
       <h4>4. 生视频（curl，异步）</h4>
       <pre class="code"><span class="cp" onclick="cp(this)">复制</span><span class="c"># ① 创建任务</span>
 curl -X POST <span class="s">"BASE/v1/videos"</span> \
-  -H <span class="s">"Authorization: Bearer $MUSE2API_KEY"</span> \
+  -H <span class="s">"Authorization: Bearer $FRAMEDOCK_KEY"</span> \
   -H <span class="s">"Content-Type: application/json"</span> \
   -d <span class="s">'{"prompt":"一只小猫在草地上走动","duration":5,"size":"16:9"}'</span>
 <span class="c"># → {"id":"task_xxx","status":"queued"}</span>
 
 <span class="c"># ② 轮询结果</span>
-curl <span class="s">"BASE/v1/videos/task_xxx"</span> -H <span class="s">"Authorization: Bearer $MUSE2API_KEY"</span>
+curl <span class="s">"BASE/v1/videos/task_xxx"</span> -H <span class="s">"Authorization: Bearer $FRAMEDOCK_KEY"</span>
 <span class="c"># → {"status":"succeeded","result":{"url":"/v1/media/xxx.mp4"}}</span></pre>
 
       <h4>5. Python（openai SDK 兼容）</h4>

@@ -7,10 +7,10 @@ Wants=network-online.target
 User=framedock-muse
 Group=framedock-muse
 WorkingDirectory=/opt/framedock-muse/current
-Environment=MUSE2API_HOME=/var/lib/framedock-muse/muse
+Environment=FRAMEDOCK_HOME=/var/lib/framedock-muse/muse
 Environment=FRAMEDOCK_PEOPLE_DB=/var/lib/framedock-muse/admin/people.sqlite
-Environment=MUSE2API_DIRECT_CHAT=1
-Environment=MUSE2API_DIRECT_MEDIA=1
+Environment=FRAMEDOCK_DIRECT_CHAT=1
+Environment=FRAMEDOCK_DIRECT_MEDIA=1
 Environment=HOME=/var/lib/framedock-muse
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1

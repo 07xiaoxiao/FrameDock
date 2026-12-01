@@ -19,17 +19,17 @@ export function normalizeEmail(input: unknown) {
 export function createEmailAuth(
   env: Record<string, string | undefined>, people: ReturnType<typeof localPeople>, storedAdmin: () => string | null,
 ) {
-  const from = normalizeEmail(env.DY_ADMIN_SMTP_FROM);
-  const secret = env.DY_ADMIN_EMAIL_CODE_SECRET;
-  const password = env.DY_ADMIN_SMTP_PASSWORD;
-  const host = env.DY_ADMIN_SMTP_HOST?.trim();
-  const port = Number(env.DY_ADMIN_SMTP_PORT ?? '465');
+  const from = normalizeEmail(env.FRAMEDOCK_ADMIN_SMTP_FROM);
+  const secret = env.FRAMEDOCK_ADMIN_EMAIL_CODE_SECRET;
+  const password = env.FRAMEDOCK_ADMIN_SMTP_PASSWORD;
+  const host = env.FRAMEDOCK_ADMIN_SMTP_HOST?.trim();
+  const port = Number(env.FRAMEDOCK_ADMIN_SMTP_PORT ?? '465');
   if (!from || !secret || secret.length < 32 || !password || !host || ![465, 587].includes(port)) return undefined;
-  const configuredAdmin = normalizeEmail(env.DY_ADMIN_LOGIN_EMAIL);
+  const configuredAdmin = normalizeEmail(env.FRAMEDOCK_ADMIN_LOGIN_EMAIL);
   const adminEmail = () => configuredAdmin ?? storedAdmin();
   const transport = nodemailer.createTransport({
     host, port, secure: port === 465, requireTLS: port === 587,
-    auth: { user: env.DY_ADMIN_SMTP_USER?.trim() || from, pass: password },
+    auth: { user: env.FRAMEDOCK_ADMIN_SMTP_USER?.trim() || from, pass: password },
     tls: { minVersion: 'TLSv1.2' },
     connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000,
     disableFileAccess: true, disableUrlAccess: true,

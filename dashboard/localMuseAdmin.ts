@@ -78,10 +78,10 @@ export function observeLocalAudit(
   res.once('finish', () => {
     void (async () => {
       const config = await loadConfig();
-      if (!config.MUSE2API_KEY) return;
+      if (!config.FRAMEDOCK_KEY) return;
       await fetch(muse + '/admin/activity/local', {
         method: 'POST',
-        headers: { Authorization: 'Bearer ' + config.MUSE2API_KEY, 'Content-Type': 'application/json' },
+        headers: { Authorization: 'Bearer ' + config.FRAMEDOCK_KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify({ method, action, target, status: res.statusCode }),
         redirect: 'error', signal: AbortSignal.timeout(3500),
       });

@@ -105,10 +105,10 @@ export function localExtensionImport(
     job.status = { state: 'importing', message: '正在导入 Muse 账号。' };
     try {
       const config = await loadConfig();
-      if (!config.MUSE2API_KEY || !canImport(job.session)) throw new Error('Import unavailable');
+      if (!config.FRAMEDOCK_KEY || !canImport(job.session)) throw new Error('Import unavailable');
       const result = await fetch(museInternalOrigin + '/admin/accounts', {
         method: 'POST',
-        headers: { ...museHeaders(config.MUSE2API_KEY, job.owner), 'Content-Type': 'application/json' },
+        headers: { ...museHeaders(config.FRAMEDOCK_KEY, job.owner), 'Content-Type': 'application/json' },
         body: JSON.stringify({
           label: 'Muse 网页登录', cookies: selected, expires: expiry, browser_import: true, probe_on_import: true,
           ...(email ? { meta_email: email } : {}),

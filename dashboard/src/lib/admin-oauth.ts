@@ -8,7 +8,12 @@ const setupRetryKey = 'framedock-setup-retry';
 export async function oauthOptions(signal: AbortSignal, setup: boolean): Promise<OAuthOption[]> {
   const response = await fetch(setup ? endpoint + '?setup=1' : endpoint, { signal });
   if (!response.ok) return [];
-  return (await response.json()).providers;
+  const result: { providers?: unknown } | null = await response.json().catch(() => null);
+  const providers: unknown[] = Array.isArray(result?.providers) ? result.providers : [];
+  return providers.filter((option): option is OAuthOption => (
+    typeof option === 'object' && option !== null && 'provider' in option &&
+    (option.provider === 'github' || option.provider === 'google')
+  ));
 }
 
 export async function oauthAction(provider: OAuthProvider, setupToken?: string) {
@@ -16,8 +21,10 @@ export async function oauthAction(provider: OAuthProvider, setupToken?: string) 
     method: 'POST',
     ...(setupToken ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ setupToken }) } : {}),
   });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(tr(typeof result.error === 'string' ? result.error : "暂时无法连接登录服务，请重试。"));
+  const result = await response.json().catch(() => null);
+  if (!response.ok || typeof result?.url !== 'string' || !result.url.trim()) {
+    throw new Error(tr(typeof result?.error === 'string' ? result.error : "暂时无法连接登录服务，请重试。"));
+  }
   if (setupToken) window.sessionStorage.setItem(setupRetryKey, setupToken);
   window.location.assign(result.url);
 }

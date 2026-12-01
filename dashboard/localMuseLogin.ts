@@ -53,11 +53,11 @@ export function localMuseLogin(loadConfig: () => Promise<Record<string, string |
         finish();
         return status(current);
       }
-      if (!config.MUSE2API_KEY || !config.HTTPS_PROXY) throw new Error('Missing Muse configuration');
+      if (!config.FRAMEDOCK_KEY || !config.HTTPS_PROXY) throw new Error('Missing Muse configuration');
       const executable = process.platform === 'win32' ? '../.venv/Scripts/python.exe' : '../.venv/bin/python';
       const label = 'Muse-' + new Date().toISOString().slice(0, 10) + '-' + randomBytes(2).toString('hex');
       const child = spawn(resolve(executable), ['-B', resolve('localMuseLogin.py')], {
-        env: { ...process.env, MUSE2API_KEY: config.MUSE2API_KEY, FRAMEDOCK_MUSE_PROXY: config.HTTPS_PROXY,
+        env: { ...process.env, FRAMEDOCK_KEY: config.FRAMEDOCK_KEY, FRAMEDOCK_MUSE_PROXY: config.HTTPS_PROXY,
           FRAMEDOCK_MUSE_LABEL: label, FRAMEDOCK_MUSE_RESOURCE_OWNER: resourceOwner ?? '' },
         stdio: ['pipe', 'pipe', 'ignore'],
         windowsHide: true,

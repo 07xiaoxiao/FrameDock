@@ -116,6 +116,11 @@
 .auth-divider::before, .auth-divider::after { flex: 1; height: 1px; background: var(--auth-line); content: ""; }
 .auth-switch { margin: 18px 0 0; color: var(--auth-muted); font-size: 13px; text-align: center; }
 .auth-switch a { color: var(--auth-text); text-decoration: underline; text-underline-offset: 3px; }
+.auth-field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.auth-method-link { color: var(--auth-text); font-size: 13px; text-align: end; text-decoration: underline; text-underline-offset: 3px; }
+.auth-method-link:disabled { color: var(--auth-muted); }
+.auth-method-status { color: var(--auth-muted); font-size: 13px; }
+.auth-password-error { color: #fca5a5; font-size: 13px; }
 .auth-code { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .auth-code__send {
   display: inline-flex;

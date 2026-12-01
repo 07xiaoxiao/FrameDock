@@ -102,7 +102,7 @@ export function localAdminOAuth(
 ) {
   const clients = new Map<Provider, Client>();
   for (const provider of ['github', 'google'] as const) {
-    const key = 'DY_ADMIN_' + provider.toUpperCase();
+    const key = 'FRAMEDOCK_ADMIN_' + provider.toUpperCase();
     const id = credentials[key + '_CLIENT_ID']?.trim();
     const secret = credentials[key + '_CLIENT_SECRET']?.trim();
     if (id && secret) clients.set(provider, { id, secret });

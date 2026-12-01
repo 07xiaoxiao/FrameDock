@@ -300,7 +300,7 @@ def _open_public_ref_image(url: str):
             if not ip.is_global:
                 raise RefImageSafetyError(
                     "参考图地址被拒绝：仅允许公网地址；如确需私网抓取，请显式设置 "
-                    "MUSE2API_REF_IMAGE_PRIVATE_FETCH=1")
+                    "FRAMEDOCK_REF_IMAGE_PRIVATE_FETCH=1")
             checked.append(str(ip))
         if not checked:
             raise urllib.error.URLError("参考图域名未解析到地址")
@@ -2067,7 +2067,7 @@ class MuseEngine:
         if not self.cfg.ref_image_local_files:
             raise RefImageSafetyError(
                 "参考图本地路径被拒绝；如确需读取服务器文件，请显式设置 "
-                "MUSE2API_REF_IMAGE_LOCAL_FILES=1")
+                "FRAMEDOCK_REF_IMAGE_LOCAL_FILES=1")
         if os.path.isfile(img):
             try:
                 if os.path.getsize(img) > MAX_REFERENCE_IMAGE_BYTES:

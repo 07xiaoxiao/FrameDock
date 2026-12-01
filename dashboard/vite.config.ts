@@ -42,5 +42,5 @@ export default defineConfig(({ mode }) => ({
         },
     },
 
-    plugins: [svgr(), react(), localAdminAuth(loadEnv(mode, __dirname, 'DY_ADMIN_'))],
+    plugins: [svgr(), react(), localAdminAuth(loadEnv(mode, __dirname, ['FRAMEDOCK_ADMIN_', 'DY_ADMIN_']))],
 }));

@@ -155,7 +155,7 @@ def import_account(http, cookies, proxy, key, label):
 
 def run(canceled):
     proxy = os.environ.get("FRAMEDOCK_MUSE_PROXY", "")
-    key = os.environ.pop("MUSE2API_KEY", "")
+    key = os.environ.pop("FRAMEDOCK_KEY", "")
     label = os.environ.get("FRAMEDOCK_MUSE_LABEL", "")
     if not key or not label:
         raise LoginError("本机 Muse2API 配置不完整。")

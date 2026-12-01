@@ -52,7 +52,7 @@ from pydantic import model_validator, BaseModel, Field, SecretStr, field_validat
 from client_keys import MODEL_COLUMNS, ClientKeys, ClientKeyUsageMiddleware
 from resource_scope import (ADMIN_OWNER, MEMBER_OWNER, in_scope, owner_directory,
                             resource_aliases, resource_owner, scoped_directory, scoped_owners, scoped_thread)
-from config import CFG
+from config import CFG, env
 from direct_chat import DirectChatFailed, DirectUnavailable, stream as direct_chat_stream
 from direct_media import DirectMediaFailed, generate as direct_media_generate
 from engine import (ESSENTIAL_COOKIES, MAX_REFERENCE_IMAGE_BYTES,
@@ -70,15 +70,15 @@ import sys
 log = logging.getLogger("muse2api")
 
 # Muse media-backend outages ("视频服务过载（503）") are retried; see _run_generation_locked.
-BUSY_RETRIES = max(0, int(os.environ.get("MUSE2API_BUSY_RETRIES", "3")))
-BUSY_RETRY_DELAY = max(0.0, float(os.environ.get("MUSE2API_BUSY_RETRY_DELAY", "20")))
-BUSY_RETRY_MIN_REMAINING = max(0.0, float(os.environ.get("MUSE2API_BUSY_RETRY_MIN_REMAINING", "180")))
+BUSY_RETRIES = max(0, int(env("FRAMEDOCK_BUSY_RETRIES", "3")))
+BUSY_RETRY_DELAY = max(0.0, float(env("FRAMEDOCK_BUSY_RETRY_DELAY", "20")))
+BUSY_RETRY_MIN_REMAINING = max(0.0, float(env("FRAMEDOCK_BUSY_RETRY_MIN_REMAINING", "180")))
 # While muse.ai is overloaded a failed video turn costs 6-7 minutes before it says so.
 # For a while after any overload reply, video tasks run on two accounts at once and the
 # first finished video wins; the other attempt is cancelled.
-VIDEO_HEDGE = os.environ.get("MUSE2API_VIDEO_HEDGE", "1") != "0"
-VIDEO_HEDGE_WINDOW = max(0.0, float(os.environ.get("MUSE2API_VIDEO_HEDGE_WINDOW", "1200")))
-VIDEO_HEDGE_LEASE_TIMEOUT = max(0.1, float(os.environ.get("MUSE2API_VIDEO_HEDGE_LEASE_TIMEOUT", "5")))
+VIDEO_HEDGE = env("FRAMEDOCK_VIDEO_HEDGE", "1") != "0"
+VIDEO_HEDGE_WINDOW = max(0.0, float(env("FRAMEDOCK_VIDEO_HEDGE_WINDOW", "1200")))
+VIDEO_HEDGE_LEASE_TIMEOUT = max(0.1, float(env("FRAMEDOCK_VIDEO_HEDGE_LEASE_TIMEOUT", "5")))
 _OVERLOAD_LOCK = threading.Lock()
 _last_overload = 0.0
 
@@ -2029,7 +2029,7 @@ def estimate_tokens(text: str | None) -> int:
 
 
 def _chat_usage(prompt: str, completion: str) -> dict:
-    """MUSE2API_ESTIMATE_USAGE=1 时返回估算用量，否则保持原来的全 0。"""
+    """FRAMEDOCK_ESTIMATE_USAGE=1 时返回估算用量，否则保持原来的全 0。"""
     if not CFG.estimate_usage:
         return dict(_ZERO_USAGE)
     p, c = estimate_tokens(prompt), estimate_tokens(completion)
@@ -2890,7 +2890,7 @@ def rotate_apikey(_=Depends(auth)):
     import secrets
     new_key = "m2a_" + secrets.token_hex(24)
     old = CFG.api_key
-    _persist_env("MUSE2API_KEY", new_key)
+    _persist_env("FRAMEDOCK_KEY", new_key)
     CFG.api_key = new_key
     return {"ok": True, "api_key": new_key, "previous": old,
             "message": "已生成新 Key 并立即生效；旧 Key 已失效，请更新下游项目"}
@@ -2904,6 +2904,8 @@ def _persist_env(key: str, value: str):
             lines = f.read().splitlines()
     except OSError:
         lines = []
+    if key == "FRAMEDOCK_KEY":
+        lines = [line for line in lines if line.partition("=")[0].strip() != "MUSE2API_KEY"]
     found = False
     for i, ln in enumerate(lines):
         if ln.strip().startswith(key + "="):
@@ -3300,7 +3302,7 @@ async def _startup():
         import secrets
         new_key = "m2a_" + secrets.token_hex(24)
         CFG.api_key = new_key
-        _persist_env("MUSE2API_KEY", new_key)
+        _persist_env("FRAMEDOCK_KEY", new_key)
         log.info("初始主 Key 已生成并保存到服务配置")
     _restore_queued_tasks()
     if _seed_overload_from_tasks(store.list_tasks(200)):

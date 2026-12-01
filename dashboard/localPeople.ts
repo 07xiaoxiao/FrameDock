@@ -72,6 +72,11 @@ export function localPeople(databasePath: string) {
           person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
           expires_at INTEGER NOT NULL
         ) STRICT;
+        CREATE TABLE IF NOT EXISTS people_passwords (
+          person_id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+          salt BLOB NOT NULL CHECK (length(salt) = 16),
+          verifier BLOB NOT NULL CHECK (length(verifier) = 32)
+        ) STRICT;
         CREATE TABLE IF NOT EXISTS people_resource_owners (
           person_id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
           owner TEXT NOT NULL UNIQUE DEFAULT ('member-' || lower(hex(randomblob(16))))
@@ -188,6 +193,32 @@ export function localPeople(databasePath: string) {
       }
       console.error('People request failed:', error instanceof Error ? error.message : error);
       send(res, 500, { error: '暂时无法读取或保存记录。' });
+    }
+  }
+
+  function passwordCredential(account: string) {
+    return database().prepare(`
+      SELECT people.id, people_passwords.salt, people_passwords.verifier
+      FROM people JOIN people_passwords ON people_passwords.person_id=people.id
+      WHERE people.kind='users' AND people.account=?
+    `).get(account) as { id: number; salt: Uint8Array; verifier: Uint8Array } | undefined;
+  }
+
+  function registerWithPassword(account: string, salt: Buffer, verifier: Buffer) {
+    const connection = database();
+    connection.exec('BEGIN IMMEDIATE');
+    try {
+      const person = connection.prepare(`
+        INSERT INTO people (kind,name,account,contact,department,position,status)
+        VALUES ('users',?,?,'','','','active')
+        ON CONFLICT(kind, account) DO NOTHING RETURNING id
+      `).get(account, account) as { id: number } | undefined;
+      if (person) connection.prepare('INSERT INTO people_passwords VALUES (?,?,?)').run(person.id, salt, verifier);
+      connection.exec('COMMIT');
+      return person?.id;
+    } catch (error) {
+      connection.exec('ROLLBACK');
+      throw error;
     }
   }
 
@@ -312,6 +343,9 @@ export function localPeople(databasePath: string) {
     if (target.status !== 'active' || source?.status === 'inactive') {
       return { status: 403, message: '该账号已停用，请联系管理员。' };
     }
+    if (source && source.id !== target.id && db.prepare('SELECT 1 FROM people_passwords WHERE person_id=?').get(source.id)) {
+      return { status: 409, message: '该快捷账号已设置账号密码，请联系管理员。' };
+    }
     if (!target.linked_email) db.prepare('INSERT INTO people_emails VALUES (?,?)').run(email, target.id);
     if (source && source.id !== target.id) {
       db.prepare(`
@@ -400,6 +434,6 @@ export function localPeople(databasePath: string) {
     }
   }
 
-  return { initialize: database, handle, oauthMember, memberSession, removeSession, startSession,
+  return { initialize: database, handle, oauthMember, memberSession, removeSession, startSession, passwordCredential, registerWithPassword,
     reserveEmailCode, cancelEmailCode, redeemEmailCode, close: () => { db?.close(); db = undefined; } };
 }

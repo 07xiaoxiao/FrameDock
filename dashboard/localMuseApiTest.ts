@@ -54,8 +54,8 @@ export async function localMuseApiTest(req: IncomingMessage, loadConfig: () => P
 
   try {
     const config = await loadConfig();
-    if (!config.MUSE2API_KEY) return Response.json({ error: '本机 Muse2API Key 尚未配置。' }, { status: 503 });
-    const headers = museHeaders(config.MUSE2API_KEY, owner);
+    if (!config.FRAMEDOCK_KEY) return Response.json({ error: '本机 Muse2API Key 尚未配置。' }, { status: 503 });
+    const headers = museHeaders(config.FRAMEDOCK_KEY, owner);
     if (payload) headers['Content-Type'] = 'application/json';
     const response = await fetch(museInternalOrigin + '/v1' + path, {
       method,

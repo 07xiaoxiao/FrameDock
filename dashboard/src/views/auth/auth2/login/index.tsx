@@ -8,11 +8,13 @@ import { oauthAction, oauthNames, oauthOptions, setupTokenForLogin, takeOAuthRes
 import githubIcon from './github.svg';
 import googleIcon from './google.svg';
 import EmailCodeForm from './EmailCodeForm';
+import PasswordForm from './PasswordForm';
 import { LanguageSwitch } from '@/components/admin/language-switch';
 import { useLanguage } from '@/context/language/LanguageContext';
 import './auth.css';
 
 const brandName = 'FrameDock';
+const passwordEndpoint = '/api/local-admin/password';
 const providerButtons = [{ provider: 'github', icon: githubIcon }, { provider: 'google', icon: googleIcon }] as const;
 const gridCells = Array.from({ length: 24 * 24 }, (_, index) => ({
   x: (index % 24) * 40,
@@ -22,6 +24,8 @@ export default function AdminLogin({ registration = false }: { registration?: bo
   const navigate = useNavigate();
   const { language } = useLanguage();
   const [providers, setProviders] = useState<OAuthOption[]>([]);
+  const [passwordStatus, setPasswordStatus] = useState<{ enabled: boolean; emailEnabled: boolean; registrationEnabled: boolean }>();
+  const [loginMethod, setLoginMethod] = useState<'email' | 'password'>();
   const [starting, setStarting] = useState<OAuthProvider>();
   const [linkAccount, setLinkAccount] = useState<'owner' | 'member'>();
   const [setupToken] = useState(() => {
@@ -29,14 +33,28 @@ export default function AdminLogin({ registration = false }: { registration?: bo
     return value && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
   });
   const heading = setupToken ? tr("绑定管理员邮箱") : registration ? tr("注册账号") : tr("登录 FrameDock");
+  const canUsePassword = !setupToken && !linkAccount;
+  const passwordEnabled = canUsePassword && (registration ? passwordStatus?.registrationEnabled : passwordStatus?.enabled) === true;
+  const canSwitchMethod = passwordEnabled && passwordStatus?.emailEnabled === true;
+  const showPassword = passwordEnabled && (!canSwitchMethod || loginMethod === 'password');
+  const finish = () => { void navigate('/', { replace: true }); };
   useEffect(() => {
     if (setupToken && window.location.hash) {
       const url = new URL(window.location.href);
       url.hash = '';
       window.history.replaceState(window.history.state, '', url);
     }
-    if (registration) return;
     const controller = new AbortController();
+    if (!setupToken) {
+      void fetch(passwordEndpoint, { signal: controller.signal })
+        .then(async (response) => response.ok ? await response.json().catch(() => null) : null)
+        .then((status) => {
+          if (!controller.signal.aborted) setPasswordStatus({ enabled: status?.enabled === true, emailEnabled: status?.emailEnabled === true,
+            registrationEnabled: status?.registrationEnabled === true });
+        })
+        .catch(() => { if (!controller.signal.aborted) setPasswordStatus({ enabled: false, emailEnabled: false, registrationEnabled: false }); });
+    }
+    if (registration) return () => controller.abort();
     void oauthOptions(controller.signal, Boolean(setupToken)).then(setProviders).catch(() => {});
     const outcome = takeOAuthResult();
     if (outcome === 'signed-in') {
@@ -112,9 +130,11 @@ export default function AdminLogin({ registration = false }: { registration?: bo
                 })}
               </div>
               <div className="auth-divider"><span>{tr("或")}</span></div></>}
-              <EmailCodeForm registration={registration} setupToken={setupToken} linkOAuth={Boolean(linkAccount)} onSuccess={() => {
-                void navigate('/', { replace: true });
-              }} />
+              {canUsePassword && !passwordStatus ? <p role="status" className="auth-method-status">{tr("加载中…")}</p>
+                : showPassword ? <PasswordForm endpoint={passwordEndpoint} registration={registration} onSuccess={finish}
+                    onUseEmail={canSwitchMethod ? () => setLoginMethod('email') : undefined} focusOnMount={loginMethod === 'password'} />
+                : <EmailCodeForm registration={registration} setupToken={setupToken} linkOAuth={Boolean(linkAccount)} onSuccess={finish}
+                    onUsePassword={canSwitchMethod ? () => setLoginMethod('password') : undefined} focusOnMount={loginMethod === 'email'} />}
               {!setupToken && <p className="auth-switch">{registration ? tr("已有账号？") : tr("还没有账号？")}
                 <Link to={registration ? '/admin/login/' : '/admin/register/'}>{registration ? tr("返回登录") : tr("注册账号")}</Link>
               </p>}

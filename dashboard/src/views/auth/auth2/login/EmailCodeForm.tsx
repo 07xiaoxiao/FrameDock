@@ -5,8 +5,9 @@ import { toast } from 'sonner';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
-export default function EmailCodeForm({ registration, setupToken, linkOAuth, onSuccess }: {
+export default function EmailCodeForm({ registration, setupToken, linkOAuth, onSuccess, onUsePassword, focusOnMount }: {
   registration: boolean; setupToken?: string; linkOAuth: boolean; onSuccess: () => void;
+  onUsePassword?: () => void; focusOnMount?: boolean;
 }) {
   const [availability, setAvailability] = useState<'loading' | 'ready' | 'setup' | 'unavailable' | 'error'>('loading');
   const [dismissed, setDismissed] = useState(false);
@@ -30,11 +31,16 @@ export default function EmailCodeForm({ registration, setupToken, linkOAuth, onS
     : availability === 'error' ? { title: tr("无法读取邮箱服务状态"), description: tr("请重试。") } : undefined;
 
   useEffect(() => {
+    if (focusOnMount) emailInput.current?.focus();
+  }, [focusOnMount]);
+
+  useEffect(() => {
     const controller = new AbortController();
     void fetch(endpoint, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('Email status request failed');
         const status = await response.json();
+        if (typeof status?.enabled !== 'boolean') throw new Error('Invalid email status');
         setAvailability(status.enabled === true ? 'ready' : status.setupRequired === true ? 'setup' : 'unavailable');
       })
       .catch(() => { if (!controller.signal.aborted) setAvailability('error'); });
@@ -90,7 +96,11 @@ export default function EmailCodeForm({ registration, setupToken, linkOAuth, onS
   return (
     <form className="auth-form" onSubmit={verify}>
       <div className="auth-field">
-        <label htmlFor="auth-email">{tr("邮箱")}</label>
+        <div className="auth-field-heading">
+          <label htmlFor="auth-email">{tr("邮箱")}</label>
+          {onUsePassword && <button className="auth-method-link" type="button" disabled={Boolean(pending)}
+            onClick={onUsePassword}>{registration ? tr("账号密码注册") : tr("账号密码登录")}</button>}
+        </div>
         <input id="auth-email" ref={emailInput} name="email" type="email" autoComplete="email"
           placeholder={tr("请输入邮箱地址")} maxLength={254} required disabled={Boolean(pending)}
           value={address} onChange={(event) => { setAddress(event.target.value); setCode(''); }} />

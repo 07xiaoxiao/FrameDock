@@ -27,7 +27,7 @@
 
 需要 Python 3.11+、Node.js 22.13+，以及可用的 Chrome 或 Chromium。浏览器用于网页登录和直连失败时的回退。
 
-1. 将 [`.env.example`](.env.example) 复制为 `.env`。设置强随机 `MUSE2API_KEY`。如需启用直连，将 `MUSE2API_DIRECT_CHAT` 和 `MUSE2API_DIRECT_MEDIA` 设为 `1`。
+1. 将 [`.env.example`](.env.example) 复制为 `.env`。`FRAMEDOCK_KEY` 可留空，首次启动时会生成并保存随机服务主 Key。如需启用直连，将 `FRAMEDOCK_DIRECT_CHAT` 和 `FRAMEDOCK_DIRECT_MEDIA` 设为 `1`。
 2. 安装依赖，然后启动 API。
 
    ```sh
@@ -35,7 +35,7 @@
    python -m uvicorn app:app --host 127.0.0.1 --port 18610
    ```
 
-3. 在 `dashboard` 创建 `.env.local`，设置至少 32 个字符的随机会话密钥 `DY_ADMIN_SESSION_SECRET`、接收管理员验证码的 `DY_ADMIN_LOGIN_EMAIL`，以及[发信配置](#邮箱验证码注册和登录)。启动后打开终端显示的 Vite 地址并访问 `/admin/login/`。
+3. 将 [后台配置示例](dashboard/.env.example) 复制为 `dashboard/.env.local`，填入至少 8 个字符的 `FRAMEDOCK_ADMIN_PASSWORD`。管理员账号默认是 `admin`，可通过 `FRAMEDOCK_ADMIN_USERNAME` 修改。使用账号密码登录时可以省去 SMTP 和 OAuth 配置。
 
    ```sh
    cd dashboard
@@ -43,7 +43,7 @@
    npm run dev
    ```
 
-4. 验证管理员邮箱，在「账号管理」导入自己的 Muse 账号，再到「Key 管理」创建客户端 Key。
+4. 打开终端显示的 Vite 地址并访问 `/admin/login/`。用配置的账号密码登录，在「账号管理」导入自己的 Muse 账号，再到「Key 管理」创建客户端 Key。
 
 发送一个文字对话请求，将 `YOUR_CLIENT_KEY` 换成刚创建的客户端 Key。
 
@@ -54,20 +54,26 @@ curl http://127.0.0.1:18610/v1/chat/completions \
   -d '{"model":"muse-spark","messages":[{"role":"user","content":"你好"}]}'
 ```
 
+## 管理员登录与旧配置升级
+
+部署者通过环境变量配置管理员账号密码。普通用户也可在「注册账号」页面选择「账号密码注册」，填写账号和至少 8 个字符的密码。新账号归入「用户」角色，角色禁用时暂停普通用户注册和登录。生产环境将后台配置写入私有环境文件，并设置实际的 `FRAMEDOCK_ADMIN_PUBLIC_ORIGIN`。可设置独立的 `FRAMEDOCK_ADMIN_SESSION_SECRET`，使用至少 32 个字符的随机值。
+
+已有实例可继续读取旧环境变量，设置了同名的新版 `FRAMEDOCK_*` 时以新版为准。管理员账号密码登录需要显式填写 `FRAMEDOCK_ADMIN_PASSWORD`。
+
 ## GitHub 和 Google 快捷登录
 
 在各自平台注册 OAuth 客户端，并将凭证填入后台服务的私有环境文件。本机使用 `dashboard/.env.local`，systemd 部署使用 `/etc/framedock-muse/admin.env`。
 
 | 登录方式 | 环境变量 | 回调路径 |
 | --- | --- | --- |
-| GitHub | `DY_ADMIN_GITHUB_CLIENT_ID`、`DY_ADMIN_GITHUB_CLIENT_SECRET` | `/api/local-admin/oauth/github/callback` |
-| Google | `DY_ADMIN_GOOGLE_CLIENT_ID`、`DY_ADMIN_GOOGLE_CLIENT_SECRET` | `/api/local-admin/oauth/google/callback` |
+| GitHub | `FRAMEDOCK_ADMIN_GITHUB_CLIENT_ID`、`FRAMEDOCK_ADMIN_GITHUB_CLIENT_SECRET` | `/api/local-admin/oauth/github/callback` |
+| Google | `FRAMEDOCK_ADMIN_GOOGLE_CLIENT_ID`、`FRAMEDOCK_ADMIN_GOOGLE_CLIENT_SECRET` | `/api/local-admin/oauth/google/callback` |
 
-在注册表单中填写完整的 HTTPS 回调地址，域名应与 `DY_ADMIN_PUBLIC_ORIGIN` 一致。首次完成 GitHub 或 Google 授权会创建并登录普通用户账号。若平台返回已验证的邮箱，会填入用户管理的「联系方式」。
+在注册表单中填写完整的 HTTPS 回调地址，域名应与 `FRAMEDOCK_ADMIN_PUBLIC_ORIGIN` 一致。首次完成 GitHub 或 Google 授权会创建并登录普通用户账号。若平台返回已验证的邮箱，会填入用户管理的「联系方式」。
 
 ## 邮箱验证码注册和登录
 
-在后台服务的私有环境文件中设置 `DY_ADMIN_SMTP_FROM`、`DY_ADMIN_SMTP_HOST`、`DY_ADMIN_SMTP_PASSWORD` 和独立的 `DY_ADMIN_EMAIL_CODE_SECRET`。验证码密钥至少 32 个字符。SMTP 默认用 465 端口，也可以用 `DY_ADMIN_SMTP_PORT=587` 配置 STARTTLS。SMTP 用户名和发信地址不同时，设置 `DY_ADMIN_SMTP_USER`。
+在后台服务的私有环境文件中设置 `FRAMEDOCK_ADMIN_SMTP_FROM`、`FRAMEDOCK_ADMIN_SMTP_HOST`、`FRAMEDOCK_ADMIN_SMTP_PASSWORD` 和独立的 `FRAMEDOCK_ADMIN_EMAIL_CODE_SECRET`。验证码密钥至少 32 个字符。SMTP 默认用 465 端口，也可以用 `FRAMEDOCK_ADMIN_SMTP_PORT=587` 配置 STARTTLS。SMTP 用户名和发信地址不同时，设置 `FRAMEDOCK_ADMIN_SMTP_USER`。
 
 在登录页填写邮箱和 6 位验证码。首次验证会自动创建普通用户账号并登录，已开通邮箱登录的用户会直接进入原账号。验证码 10 分钟内有效，60 秒后可重发。
 
@@ -75,14 +81,14 @@ curl http://127.0.0.1:18610/v1/chat/completions \
 
 ### 首次绑定管理员邮箱
 
-部署人在服务器终端运行以下命令，用后台服务的运行用户执行第二条，数据库路径取 `DY_ADMIN_STATE_DIR` 下的 `admin-sessions.sqlite`。
+部署人在服务器终端运行以下命令，用后台服务的运行用户执行第二条，数据库路径取 `FRAMEDOCK_ADMIN_STATE_DIR` 下的 `admin-sessions.sqlite`。
 
 ```sh
 npm run build:admin-setup
 node dist-admin-setup/adminSetupCli.js https://your-domain.example /absolute/path/admin-sessions.sqlite
 ```
 
-打开终端生成的专用登录链接。可以用 GitHub 或 Google 授权绑定平台返回的已验证邮箱，也可以填写邮箱和验证码，点击「绑定并登录」。首次绑定成功的邮箱成为管理员邮箱。链接有效期为 20 分钟，绑定成功后立即失效。之后管理员可以用同一个已绑定的快捷登录账号，或使用邮箱验证码。旧版初始化的 Gmail 管理员可用对应的 Google 账号快捷登录补齐绑定，其他邮箱通过验证码确认一次。部署时已指定 `DY_ADMIN_LOGIN_EMAIL` 的实例可以从普通登录页直接验证这个邮箱。
+打开终端生成的专用登录链接。可以用 GitHub 或 Google 授权绑定平台返回的已验证邮箱，也可以填写邮箱和验证码，点击「绑定并登录」。首次绑定成功的邮箱成为管理员邮箱。链接有效期为 20 分钟，绑定成功后立即失效。之后管理员可以用同一个已绑定的快捷登录账号，或使用邮箱验证码。旧版初始化的 Gmail 管理员可用对应的 Google 账号快捷登录补齐绑定，其他邮箱通过验证码确认一次。部署时已指定 `FRAMEDOCK_ADMIN_LOGIN_EMAIL` 的实例可以从普通登录页直接验证这个邮箱。
 
 ## API 接入
 

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -23,15 +23,24 @@ const sessionName = 'framedock_local_session';
 const sessionPattern = new RegExp('(?:^|;\\s*)' + sessionName + '=([a-f0-9]{64})(?:;|$)');
 const maxAge = 7 * 24 * 60 * 60;
 const digest = (value: string) => createHash('sha256').update(value).digest();
+const memberAccountPattern = /^[a-z0-9][a-z0-9._-]{2,59}$/i;
+
+function derivePasswordVerifier(password: string, salt: Uint8Array): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 },
+      (error, result) => error ? reject(error) : resolve(result));
+  });
+}
 
 async function loadMuseConfig() {
-  return parseEnv(await readFile(process.env.FRAMEDOCK_MUSE_ENV_FILE ?? resolve('../.env'), 'utf8'));
+  const config = parseEnv(await readFile(process.env.FRAMEDOCK_MUSE_ENV_FILE ?? resolve('../.env'), 'utf8'));
+  return { ...config, FRAMEDOCK_KEY: config.FRAMEDOCK_KEY ?? config.MUSE2API_KEY, HTTPS_PROXY: config.HTTPS_PROXY };
 }
 
 async function museClientKeys(req: IncomingMessage, keyId?: string, owner?: string) {
   const config = await loadMuseConfig();
-  if (!config.MUSE2API_KEY) return Response.json({ error: '本机 Muse2API Key 尚未配置。' }, { status: 503 });
-  const headers = museHeaders(config.MUSE2API_KEY, owner);
+  if (!config.FRAMEDOCK_KEY) return Response.json({ error: '本机 Muse2API Key 尚未配置。' }, { status: 503 });
+  const headers = museHeaders(config.FRAMEDOCK_KEY, owner);
   let body: string | undefined;
   if (req.method !== 'GET') {
     if (req.headers['content-type']?.split(';', 1)[0] !== 'application/json') {
@@ -54,8 +63,8 @@ async function museClientKeys(req: IncomingMessage, keyId?: string, owner?: stri
 
 async function museAccounts(req: IncomingMessage, requireProxy: boolean, owner?: string) {
   const config = await loadMuseConfig();
-  if (!config.MUSE2API_KEY) throw new Error('Missing Muse2API key');
-  const headers = museHeaders(config.MUSE2API_KEY, owner);
+  if (!config.FRAMEDOCK_KEY) throw new Error('Missing Muse2API key');
+  const headers = museHeaders(config.FRAMEDOCK_KEY, owner);
   let body: string | undefined;
   if (req.method === 'POST') {
     if (req.headers['content-type'] !== 'application/json') return Response.json({ error: '请求格式无效。' }, { status: 415 });
@@ -102,29 +111,39 @@ async function museAccounts(req: IncomingMessage, requireProxy: boolean, owner?:
   });
 }
 
-export function createAdminMiddleware(credentials: Record<string, string | undefined>) {
-  const username = credentials.DY_ADMIN_USERNAME;
-  const nickname = credentials.DY_ADMIN_NICKNAME?.trim() || username?.trim() || '管理员';
-  const password = credentials.DY_ADMIN_PASSWORD;
-  const sessionSecret = credentials.DY_ADMIN_SESSION_SECRET;
+export function createAdminMiddleware(environment: Record<string, string | undefined>) {
+  const credentials = { ...environment };
+  for (const [key, value] of Object.entries(environment)) {
+    if (key.startsWith('DY_ADMIN_')) credentials['FRAMEDOCK_ADMIN_' + key.slice('DY_ADMIN_'.length)] ??= value;
+  }
+  // Require explicit opt-in so old password settings cannot silently enable a new login method.
+  const configuredPassword = environment.FRAMEDOCK_ADMIN_PASSWORD;
+  const username = credentials.FRAMEDOCK_ADMIN_USERNAME?.trim() || (configuredPassword ? 'admin' : undefined);
+  const nickname = credentials.FRAMEDOCK_ADMIN_NICKNAME?.trim() || username?.trim() || '管理员';
+  const password = credentials.FRAMEDOCK_ADMIN_PASSWORD;
+  const sessionSecret = credentials.FRAMEDOCK_ADMIN_SESSION_SECRET;
+  if (configuredPassword && (configuredPassword.length < 8 || configuredPassword.length > 256 || (username?.length ?? 0) > 128)) {
+    throw new Error('FRAMEDOCK_ADMIN_PASSWORD must have 8–256 characters and FRAMEDOCK_ADMIN_USERNAME at most 128 characters.');
+  }
+  const passwordVerifier = configuredPassword && username ? digest(username + '\0' + configuredPassword) : undefined;
   const expected = sessionSecret && sessionSecret.length >= 32 ? digest(sessionSecret) :
     username && password && password.length >= 8 && digest(username + '\0' + password);
-  const publicOrigin = credentials.DY_ADMIN_PUBLIC_ORIGIN ? new URL(credentials.DY_ADMIN_PUBLIC_ORIGIN) : undefined;
-  if (publicOrigin && (publicOrigin.protocol !== 'https:' || publicOrigin.origin !== credentials.DY_ADMIN_PUBLIC_ORIGIN)) {
-    throw new Error('DY_ADMIN_PUBLIC_ORIGIN must be an HTTPS origin without a path');
+  const publicOrigin = credentials.FRAMEDOCK_ADMIN_PUBLIC_ORIGIN ? new URL(credentials.FRAMEDOCK_ADMIN_PUBLIC_ORIGIN) : undefined;
+  if (publicOrigin && (publicOrigin.protocol !== 'https:' || publicOrigin.origin !== credentials.FRAMEDOCK_ADMIN_PUBLIC_ORIGIN)) {
+    throw new Error('FRAMEDOCK_ADMIN_PUBLIC_ORIGIN must be an HTTPS origin without a path');
   }
   const secureCookie = publicOrigin ? '; Secure' : '';
-  const stateDir = credentials.DY_ADMIN_STATE_DIR ?? '.local-data';
+  const stateDir = credentials.FRAMEDOCK_ADMIN_STATE_DIR ?? '.local-data';
   const sessions = localAdminSessions(resolve(stateDir, 'admin-sessions.sqlite'));
   const oauth = localAdminOAuth(credentials, Boolean(publicOrigin));
   const oauthLinks = new Map<string, { email: string; identity: string; expires: number; kind: 'owner' | 'member' }>();
   const linkAge = 600;
   const linkCookie = (value: string, age: number) =>
     `framedock_oauth_link=${value}; Path=/api/local-admin/email; HttpOnly; SameSite=Strict; Max-Age=${age}${secureCookie}`;
-  const people = localPeople(resolve(credentials.DY_ADMIN_DATABASE_PATH || resolve(stateDir, 'people.sqlite')));
+  const people = localPeople(resolve(credentials.FRAMEDOCK_ADMIN_DATABASE_PATH || resolve(stateDir, 'people.sqlite')));
   const emailAuth = createEmailAuth(credentials, people, sessions.ownerEmail);
-  if (publicOrigin && (!expected || !emailAuth)) {
-    throw new Error('Production login requires a session secret and SMTP.');
+  if (publicOrigin && (!expected || (!emailAuth && !passwordVerifier))) {
+    throw new Error('Configure FRAMEDOCK_ADMIN_PASSWORD or set up FrameDock email authentication and a session secret.');
   }
   if (expected) people.initialize();
   const museLogin = localMuseLogin(loadMuseConfig);
@@ -132,6 +151,9 @@ export function createAdminMiddleware(credentials: Record<string, string | undef
     canAccessRoleMenu(roleFor(session), '/admin/accounts', 'modify'));
   const emailSends = new Map<string, { failures: number; expiry: number }>();
   const emailVerifications = new Map<string, { failures: number; expiry: number }>();
+  const passwordAttempts = new Map<string, { failures: number; expiry: number }>();
+  const passwordRegistrations = new Map<string, { failures: number; expiry: number }>();
+  let derivingPasswords = 0;
 
   function roleFor(hash: Buffer) {
     if (sessions.has(hash, Date.now())) return sessions.readRole('admin');
@@ -203,10 +225,73 @@ export function createAdminMiddleware(credentials: Record<string, string | undef
       return true;
     };
     const awaitingOwner = Boolean(publicOrigin && emailAuth && !emailAuth.administratorConfigured);
+    const emailEnabled = () => Boolean(!awaitingOwner && emailAuth && (emailAuth.administratorConfigured || sessions.readRole('user')?.enabled));
+    if (path === '/api/local-admin/password' || path === '/api/local-admin/password/register') {
+      const registration = path.endsWith('/register');
+      const membersEnabled = () => (!awaitingOwner || Boolean(passwordVerifier)) && sessions.readRole('user')?.enabled === true;
+      if (!registration && req.method === 'GET') {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        const registrationEnabled = membersEnabled();
+        return res.end(JSON.stringify({ enabled: Boolean(passwordVerifier) || registrationEnabled,
+          emailEnabled: emailEnabled(), registrationEnabled }));
+      }
+      if (req.method !== 'POST') return respond(res, 405);
+      if (!sameOrigin) return respond(res, 403, '请求来源无效。');
+      if (!membersEnabled() && (registration || !passwordVerifier)) {
+        return respond(res, 403, registration ? '账号密码注册暂不可用。' : '账号密码登录暂未开通。');
+      }
+      if (req.headers['content-type']?.split(';', 1)[0] !== 'application/json') return respond(res, 415, '请求格式无效。');
+      if (!takeAttempt(registration ? passwordRegistrations : passwordAttempts, client, now, registration ? 4 : 8)) {
+        res.setHeader('Retry-After', '60');
+        return respond(res, 429, registration ? '注册请求过多，请稍后再试。' : '登录尝试过多，请稍后再试。');
+      }
+      let input: Record<string, unknown>;
+      try { input = await readJsonBody(req, 4096); }
+      catch { return respond(res, 400, '请求格式无效。'); }
+      const name = typeof input.username === 'string' && input.username.length <= 128 ? input.username.trim() : '';
+      const secret = typeof input.password === 'string' && input.password.length <= 256 ? input.password : '';
+      if (registration && (!memberAccountPattern.test(name) || secret.length < 8)) {
+        return respond(res, 400, '请输入有效的账号和至少 8 个字符的密码。');
+      }
+      const reserved = name.toLowerCase() === 'admin' || name.toLowerCase() === username?.toLowerCase();
+      if (registration && reserved) return respond(res, 409, '此账号已存在。');
+      if (!registration && passwordVerifier && timingSafeEqual(passwordVerifier, digest(name + '\0' + secret))) {
+        passwordAttempts.delete(client);
+        issueSession();
+        observeLocalAudit(res, loadMuseConfig, 'POST', 'login');
+        return respond(res, 204);
+      }
+      if (reserved || !memberAccountPattern.test(name) || secret.length < 8 || !membersEnabled()) {
+        return respond(res, 401, '账号或密码错误。');
+      }
+      const credential = registration ? undefined : people.passwordCredential(name);
+      if (!registration && !credential) return respond(res, 401, '账号或密码错误。');
+      if (derivingPasswords >= 4) return respond(res, 429, '请求过多，请稍后重试。');
+      derivingPasswords++;
+      try {
+        const salt = credential?.salt ?? randomBytes(16);
+        const verifier = await derivePasswordVerifier(secret, salt);
+        if (!membersEnabled()) return respond(res, 403, '该账号当前不可用，请联系管理员。');
+        let personId: number;
+        if (registration) {
+          const created = people.registerWithPassword(name, Buffer.from(salt), verifier);
+          if (created === undefined) return respond(res, 409, '此账号已存在。');
+          personId = created;
+        } else {
+          if (!credential || !timingSafeEqual(credential.verifier, verifier)) return respond(res, 401, '账号或密码错误。');
+          personId = credential.id;
+          passwordAttempts.delete(client);
+        }
+        if (!issueSession(undefined, personId)) return respond(res, 403, '该账号当前不可用，请联系管理员。');
+        observeLocalAudit(res, loadMuseConfig, 'POST', registration ? 'users' : 'login', registration ? String(personId) : '');
+        return respond(res, registration ? 201 : 204);
+      } finally {
+        derivingPasswords--;
+      }
+    }
     if (path === '/api/local-admin/email' && req.method === 'GET') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify({ enabled: Boolean(!awaitingOwner && emailAuth &&
-        (emailAuth.administratorConfigured || sessions.readRole('user')?.enabled)),
+      return res.end(JSON.stringify({ enabled: emailEnabled(),
         ...(awaitingOwner ? { setupRequired: true } : {}) }));
     }
     const setup = path === '/api/local-admin/admin-setup';
@@ -447,8 +532,8 @@ export function createAdminMiddleware(credentials: Record<string, string | undef
       if (req.method !== 'GET' && !sameOrigin) return respond(res, 403, '请求来源无效。');
       try {
         const config = await loadMuseConfig();
-        if (!config.MUSE2API_KEY) return respond(res, 503, '本机 Muse2API Key 尚未配置。');
-        const result = await forwardMuseAdmin(req, path.slice(museAdminPrefix.length - 1), config.MUSE2API_KEY, member?.owner);
+        if (!config.FRAMEDOCK_KEY) return respond(res, 503, '本机 Muse2API Key 尚未配置。');
+        const result = await forwardMuseAdmin(req, path.slice(museAdminPrefix.length - 1), config.FRAMEDOCK_KEY, member?.owner);
         res.statusCode = result.status;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(await result.text());
@@ -462,7 +547,7 @@ export function createAdminMiddleware(credentials: Record<string, string | undef
       if (req.method !== 'GET') return respond(res, 405);
       try {
         const config = await loadMuseConfig();
-        if (!config.MUSE2API_KEY) return respond(res, 503, '本机 Muse2API Key 尚未配置。');
+        if (!config.FRAMEDOCK_KEY) return respond(res, 503, '本机 Muse2API Key 尚未配置。');
         const target = new URL(museInternalOrigin + '/admin/usage-stats');
         const query = new URLSearchParams(req.url?.split('?')[1]);
         for (const name of ['days', 'model', 'key_id']) {
@@ -470,7 +555,7 @@ export function createAdminMiddleware(credentials: Record<string, string | undef
           if (value) target.searchParams.set(name, value);
         }
         const result = await fetch(target, {
-          headers: museHeaders(config.MUSE2API_KEY, member?.owner),
+          headers: museHeaders(config.FRAMEDOCK_KEY, member?.owner),
           redirect: 'error', signal: AbortSignal.timeout(8000),
         });
         const body = await result.text();
