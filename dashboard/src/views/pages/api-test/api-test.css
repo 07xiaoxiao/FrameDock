@@ -72,6 +72,8 @@
   font-weight: 650;
 }
 
+.api-test-request-body { display: contents; }
+
 .api-test-response-actions {
   display: flex;
   align-items: center;
@@ -187,8 +189,103 @@
   .api-test-grid { grid-template-columns: minmax(0, 0.43fr) minmax(0, 0.57fr); }
 }
 
-@media (max-width: 520px) {
-  .api-test-page [data-slot="tabs-list"] { gap: 4px; }
-  .api-test-page [data-slot="tabs-trigger"] { padding-inline: 9px; }
-  .api-test-properties > div { padding-inline: 14px; }
+@media (width < 80rem) {
+  .api-test-page [data-slot="tabs"] { gap: 22px; }
+
+  .api-test-page [data-slot="tabs-list"] {
+    height: 49px;
+    gap: 4px;
+  }
+
+  .api-test-page [data-slot="tabs-trigger"] {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 7px;
+  }
+
+  .api-test-grid { gap: 24px; }
+
+  .api-test-panel {
+    min-height: 0;
+    border: 0;
+  }
+
+  .api-test-panel-header {
+    min-height: 0;
+    margin-bottom: 12px;
+    border: 0;
+    padding: 0;
+  }
+
+  .api-test-panel-header h2 { line-height: 1.4; }
+
+  .api-test-request-body {
+    display: block;
+    min-width: 0;
+    border: 1px solid var(--border);
+  }
+
+  .api-test-properties,
+  .api-test-input,
+  .api-test-task,
+  .api-test-footer {
+    margin-inline: 12px;
+  }
+
+  .api-test-properties > div {
+    min-height: 37px;
+    grid-template-columns: minmax(64px, 24%) minmax(0, 1fr);
+    gap: 8px;
+    padding: 6px 0;
+  }
+
+  .api-test-properties dt,
+  .api-test-input label {
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .api-test-properties dd code { font-size: 13px; }
+  .api-test-method { gap: 4px 8px; }
+  .api-test-method code:first-child { border: 0; padding: 0; }
+
+  .api-test-input { padding: 10px 0 14px; }
+  .api-test-input textarea { min-height: 60px; font-size: 16px; }
+  .api-test-task { padding: 0 0 10px; }
+  .api-test-task code { overflow-wrap: anywhere; }
+
+  .api-test-footer {
+    min-height: 46px;
+    padding: 8px 0;
+  }
+
+  .api-test-request-body:not(:has(.api-test-input)) .api-test-footer { border-top: 0; }
+
+  .api-test-footer [data-slot="button"],
+  .api-test-panel-header [data-slot="button"] {
+    height: 28px;
+    padding-inline: 10px;
+  }
+
+  .api-test-response-actions { gap: 4px 8px; }
+  .api-test-status[data-tone] { padding: 0; background: transparent; }
+  .api-test-response { padding: 0; }
+
+  .api-test-response :is(.api-test-json, .api-test-empty) {
+    min-height: 88px;
+    max-height: 310px;
+  }
+
+  .api-test-json,
+  .api-test-json code {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap !important;
+  }
+
+  .api-test-json { font-size: 12px; }
+  .api-test-json .hljs-attr { color: #9b2340; }
+  .api-test-json .hljs-string { color: #125aa1; }
+  .dark .api-test-json .hljs-attr { color: #f4a1aa; }
+  .dark .api-test-json .hljs-string { color: #a6cbff; }
 }

@@ -82,28 +82,30 @@ function TestPane({ kind }: { kind: MuseApiTestKind }) {
     <div className="api-test-grid">
       <form className="api-test-panel" aria-label={tr("请求")} onSubmit={submit}>
         <header className="api-test-panel-header"><h2>{tr("请求")}</h2></header>
-        <dl className="api-test-properties">
-          <div>
-            <dt>{tr("方法")}</dt>
-            <dd className="api-test-method"><code>{endpoint.method}</code><code>{endpoint.path}</code></dd>
-          </div>
-          <div><dt>Base URL</dt><dd><code>{museApiBaseUrl}</code></dd></div>
-          <div><dt>{tr("鉴权")}</dt><dd>{tr("使用本机 API Key")}</dd></div>
-          {endpoint.model && <div><dt>{tr("模型 ID")}</dt><dd><code>{endpoint.model}</code></dd></div>}
-        </dl>
-        {endpoint.method === 'POST' && (
-          <div className="api-test-input">
-            <Label htmlFor={'api-test-prompt-' + kind}>{kind === 'chat' ? tr("消息") : tr("提示词")}</Label>
-            <Textarea id={'api-test-prompt-' + kind} name="prompt" required maxLength={8000} disabled={pending}
-              placeholder={kind === 'chat' ? tr("输入要发送的消息") : tr("描述你要生成的内容")} />
-          </div>
-        )}
-        {taskId && <p className="api-test-task"><span>{tr("任务 ID")}</span><code>{taskId}</code></p>}
-        <footer className="api-test-footer">
-          {taskId && <Button type="button" variant="outline" size="sm" disabled={pending}
-            onClick={() => void run({ taskId })}>{tr("查询结果")}</Button>}
-          <Button type="submit" size="sm" disabled={pending}>{pending ? tr("请求中…") : tr("发送请求")}</Button>
-        </footer>
+        <div className="api-test-request-body">
+          <dl className="api-test-properties">
+            <div>
+              <dt>{tr("方法")}</dt>
+              <dd className="api-test-method"><code>{endpoint.method}</code><code>{endpoint.path}</code></dd>
+            </div>
+            <div><dt>Base URL</dt><dd><code>{museApiBaseUrl}</code></dd></div>
+            <div><dt>{tr("鉴权")}</dt><dd>{tr("使用本机 API Key")}</dd></div>
+            {endpoint.model && <div><dt>{tr("模型 ID")}</dt><dd><code>{endpoint.model}</code></dd></div>}
+          </dl>
+          {endpoint.method === 'POST' && (
+            <div className="api-test-input">
+              <Label htmlFor={'api-test-prompt-' + kind}>{kind === 'chat' ? tr("消息") : tr("提示词")}</Label>
+              <Textarea id={'api-test-prompt-' + kind} name="prompt" required maxLength={8000} disabled={pending}
+                placeholder={kind === 'chat' ? tr("输入要发送的消息") : tr("描述你要生成的内容")} />
+            </div>
+          )}
+          {taskId && <p className="api-test-task"><span>{tr("任务 ID")}</span><code>{taskId}</code></p>}
+          <footer className="api-test-footer">
+            {taskId && <Button type="button" variant="outline" size="sm" disabled={pending}
+              onClick={() => void run({ taskId })}>{tr("查询结果")}</Button>}
+            <Button type="submit" size="sm" disabled={pending}>{pending ? tr("请求中…") : tr("发送请求")}</Button>
+          </footer>
+        </div>
       </form>
       <section className="api-test-panel" aria-label={tr("响应")} aria-busy={pending}>
         <header className="api-test-panel-header">

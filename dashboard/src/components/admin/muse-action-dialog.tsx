@@ -1,7 +1,15 @@
 import { tr } from '@/context/language/locale';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+
+export function MuseActionDialogFooter({ className, ...props }: ComponentProps<typeof DialogFooter>) {
+  return <DialogFooter {...props} className={cn(
+    'max-sm:flex-row max-sm:justify-end max-sm:rounded-none! max-sm:py-3 max-sm:[&>button]:h-7! max-sm:[&>button]:min-w-18 max-sm:[&>button]:rounded-none! max-sm:[&>button]:text-xs',
+    className,
+  )} />;
+}
 
 export function MuseActionDialog({ title, description, children, action, close, destructive = false, button = tr("确认") }: {
   title: string;
@@ -36,22 +44,22 @@ export function MuseActionDialog({ title, description, children, action, close, 
   }
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) close(); }}>
-      <DialogContent className="max-h-[90vh] overflow-auto rounded-none sm:max-w-xl" showCloseButton={false}>
+      <DialogContent className="max-h-[90vh] overflow-auto rounded-none max-sm:rounded-none! sm:max-w-xl" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <form onSubmit={(event) => void submit(event)} autoComplete="off">
-          <fieldset disabled={pending} className="grid gap-3 [&_input]:rounded-none [&_textarea]:rounded-none">
+          {children && <fieldset disabled={pending} className="grid gap-3 [&_input]:rounded-none [&_textarea]:rounded-none">
             {children}
-          </fieldset>
+          </fieldset>}
           {message && <p role={failed ? 'alert' : 'status'} className={`mt-3 whitespace-pre-wrap break-words ${failed ? 'text-destructive' : 'text-muted-foreground'}`}>{message}</p>}
-          <DialogFooter className="mt-4 rounded-none">
+          <MuseActionDialogFooter className={cn('rounded-none', children || message ? 'mt-4' : 'sm:mt-4')}>
             <Button type="button" variant="outline" className="rounded-none" disabled={pending} onClick={close}>{tr("关闭")}</Button>
             <Button type="submit" variant={destructive ? 'destructive' : 'default'} className="rounded-none" disabled={pending}>
               {pending ? tr("处理中…") : button}
             </Button>
-          </DialogFooter>
+          </MuseActionDialogFooter>
         </form>
       </DialogContent>
     </Dialog>

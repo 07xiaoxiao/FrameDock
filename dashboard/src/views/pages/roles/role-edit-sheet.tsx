@@ -11,15 +11,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { isRecoveryRoleMenu, permissionColumns, permissionMenus, type PermissionAction, type Role, type RolePermissions } from '@/lib/role-permissions';
 import { useMenuSettings } from '@/lib/use-menu-settings';
 
-export function RoleEditSheet({ role, trigger, close, onSave }: {
+export function RoleEditSheet({ role, trigger, mobile, close, onSave }: {
   role: Role;
   trigger: HTMLElement;
+  mobile: boolean;
   close: () => void;
   onSave: (changes: Pick<Role, 'name' | 'description' | 'permissions'>) => Promise<void>;
 }) {
   const { data: menus } = useMenuSettings();
   const [permissions, setPermissions] = useState<RolePermissions>(role.permissions);
-  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [collapsed, setCollapsed] = useState<string[]>(() => mobile ? permissionMenus.slice(1).map(({ id }) => id) : []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -50,9 +51,9 @@ export function RoleEditSheet({ role, trigger, close, onSave }: {
   return (
     <Sheet open onOpenChange={(open) => { if (!open && !saving) close(); }}>
       <AdminEditSheet title={tr("编辑角色")} description={tr('{0}的资料与菜单权限', [tr(role.name)])} saving={saving}
-        wide finalFocus={() => trigger}>
+        wide className="role-edit-sheet" finalFocus={() => trigger}>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
-          <div className="grid flex-1 content-start gap-5 overflow-y-auto p-5">
+          <div className="role-edit-body grid flex-1 content-start gap-5 overflow-y-auto p-5">
             <div className="grid gap-2">
               <Label htmlFor="role-name">{tr("角色名称")}</Label>
               <Input id="role-name" name="name" className="rounded-none" defaultValue={role.name} maxLength={40} disabled={saving} required />
@@ -64,7 +65,7 @@ export function RoleEditSheet({ role, trigger, close, onSave }: {
             <fieldset className="min-w-0" disabled={saving}>
               <legend className="mb-2 text-sm font-semibold">{tr("菜单权限")}</legend>
               <p className="mb-3 text-xs text-muted-foreground">{tr("先勾选可读，再配置该菜单支持的修改和删除权限。")}</p>
-              <div className="overflow-auto border border-border">
+              <div className="role-permission-matrix overflow-auto border border-border">
                 <table aria-label={tr("菜单权限")} className="w-full min-w-[310px] border-collapse text-sm">
                   <thead className="border-b border-border bg-muted">
                     <tr>
@@ -94,7 +95,7 @@ export function RoleEditSheet({ role, trigger, close, onSave }: {
                             {name}{locked && <small className="ml-2 text-muted-foreground">{tr("恢复入口")}</small>}
                           </th>
                           {permissionColumns.map(({ key, label }) => <td key={key} className="px-1 text-center">
-                            {menu.actions.includes(key) ? <Checkbox className="mx-auto" aria-label={name + ' ' + label}
+                            {menu.actions.includes(key) ? <Checkbox className={mobile ? 'mx-auto rounded-none' : 'mx-auto'} aria-label={name + ' ' + tr(label)}
                               checked={permissions[menu.id]?.[key] === true}
                               disabled={saving || locked || (key !== 'read' && permissions[menu.id]?.read !== true)}
                               onCheckedChange={(checked) => setPermission(menu.id, key, checked)} />
@@ -110,8 +111,10 @@ export function RoleEditSheet({ role, trigger, close, onSave }: {
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </div>
           <SheetFooter className="flex flex-row justify-end gap-2 border-t px-5 py-3">
-            <Button type="button" variant="outline" className="rounded-none" disabled={saving} onClick={close}>{tr("取消")}</Button>
-            <Button type="submit" className="rounded-none" disabled={saving}>{saving ? tr("保存中…") : tr("保存")}</Button>
+            <Button type="button" variant="outline" size={mobile ? 'sm' : 'default'} className="rounded-none"
+              disabled={saving} onClick={close}>{tr("取消")}</Button>
+            <Button type="submit" size={mobile ? 'sm' : 'default'} className="rounded-none"
+              disabled={saving}>{saving ? tr("保存中…") : tr("保存")}</Button>
           </SheetFooter>
         </form>
       </AdminEditSheet>

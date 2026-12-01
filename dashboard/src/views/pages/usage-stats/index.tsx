@@ -8,6 +8,7 @@ import { AdminListFilter } from '@/components/admin/admin-list-toolbar';
 import { Button } from '@/components/ui/button';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { TableCell } from '@/components/ui/table';
+import { useIsMobile } from '@/hooks/use-mobile';
 import './usage-stats.css';
 
 const models = ['muse-spark', 'muse-image', 'muse-video'] as const;
@@ -40,10 +41,16 @@ const rate = (counts: Counts) => total(counts) ? percentage.format(counts.succes
 async function fetchStats(url: string): Promise<UsageStats> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(response.status === 401 ? tr("会话已过期，请重新登录。") : tr("无法读取统计，请检查本机服务。"));
-  return response.json();
+  const stats = await response.json() as Partial<UsageStats> | null;
+  if (!stats?.summary || !stats.models || !Array.isArray(stats.trend) ||
+      !Array.isArray(stats.keys) || !Array.isArray(stats.by_key)) {
+    throw new Error(tr("无法读取统计，请检查本机服务。"));
+  }
+  return stats as UsageStats;
 }
 
 export default function UsageStatsPage() {
+  const mobile = useIsMobile();
   const [days, setDays] = useState(7);
   const [model, setModel] = useState('');
   const [keyId, setKeyId] = useState('');
@@ -68,20 +75,27 @@ export default function UsageStatsPage() {
     { label: tr("Muse 账号"), value: accounts ? integer.format(accounts.total) : '—', icon: Users,
       detail: accounts && tr("可用 {0} · 不可用 {1}", [integer.format(accounts.available), integer.format(accounts.unavailable)]) },
   ];
+  const dateRange = (
+    <div className="usage-ranges" role="group" aria-label={tr("统计日期（北京时间）")} title={tr("北京时间")}>
+      {ranges.map((range) => (
+        <Button key={range.days} variant="outline" size="sm" aria-pressed={range.days === days}
+          onClick={() => setDays(range.days)}>{range.label}</Button>
+      ))}
+      <span className="usage-timezone">{tr("北京时间")}</span>
+    </div>
+  );
 
   return (
     <section className="usage-stats" aria-label={tr("使用统计")} aria-busy={isLoading}>
       <div className="usage-toolbar">
-        <div className="flex flex-wrap gap-2">
-          <AdminListFilter label={tr("筛选模型")} allLabel={tr("全部模型")} value={model} options={modelOptions} onChange={setModel} />
-          <AdminListFilter label={tr("筛选 Key")} allLabel={tr("全部 Key")} value={keyId} options={keys} onChange={setKeyId} />
+        {mobile && dateRange}
+        <div className="usage-filters">
+          <AdminListFilter label={tr("筛选模型")} allLabel={tr("全部模型")} value={model} options={modelOptions}
+            onChange={setModel} size={mobile ? 'sm' : 'default'} />
+          <AdminListFilter label={tr("筛选 Key")} allLabel={tr("全部 Key")} value={keyId} options={keys}
+            onChange={setKeyId} size={mobile ? 'sm' : 'default'} />
         </div>
-        <div className="usage-ranges" role="group" aria-label={tr("统计日期（北京时间）")} title={tr("北京时间")}>
-          {ranges.map((range) => (
-            <Button key={range.days} variant="outline" size="sm" aria-pressed={range.days === days}
-              onClick={() => setDays(range.days)}>{range.label}</Button>
-          ))}
-        </div>
+        {!mobile && dateRange}
       </div>
       {error && <div className="usage-error" role="alert">{error.message}
         <Button variant="outline" size="sm" onClick={() => void mutate()}>{tr("重试")}</Button>
@@ -89,7 +103,7 @@ export default function UsageStatsPage() {
       {isLoading && <span className="sr-only" role="status">{tr("正在加载使用统计…")}</span>}
       <dl className="usage-metrics">
         {metrics.map(({ label, value, icon: Icon, detail }) => (
-          <div className="usage-card" key={label}>
+          <div className={Icon === Users ? 'usage-card usage-account-card' : 'usage-card'} key={label}>
             <dt>{label}<Icon size={18} aria-hidden="true" /></dt>
             <dd>{value}</dd>
             {detail && <dd className="usage-account-detail" title={tr("账号池当前状态，不受统计筛选影响")}>{detail}</dd>}
@@ -106,10 +120,10 @@ export default function UsageStatsPage() {
           </div>
           {stats ? (
             <ChartContainer config={chartConfig} className="usage-trend">
-              <LineChart data={stats.trend} margin={{ top: 8, right: 14, bottom: 0, left: 2 }} accessibilityLayer>
+              <LineChart data={stats.trend} margin={{ top: 8, right: 14, bottom: 0, left: mobile ? 0 : 2 }} accessibilityLayer>
                 <CartesianGrid stroke="var(--border)" vertical={false} />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={days === 30 ? 34 : 20} />
-                <YAxis width={44} axisLine={false} tickLine={false} allowDecimals={false}
+                <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={mobile && days === 7 ? 8 : days === 30 ? 34 : 20} />
+                <YAxis width={mobile ? 32 : 44} axisLine={false} tickLine={false} allowDecimals={false}
                   domain={[0, (max: number) => Math.max(1, max)]} />
                 <ChartTooltip content={<ChartTooltipContent />} />
                 <Line type="linear" dataKey="success" stroke="var(--color-success)" strokeWidth={2}
@@ -138,14 +152,33 @@ export default function UsageStatsPage() {
       </div>
       <section className="usage-key-table" aria-labelledby="usage-key-heading">
         <div className="usage-panel-header"><h2 id="usage-key-heading">{tr("按 Key 统计")}</h2></div>
-        <AdminList label={tr("按 Key 统计")} columns={columns} rows={rows} rowKey={(row) => row.id}
+        {mobile ? (
+          rows.length ? <ul className="usage-key-list">
+            {rows.map((row) => (
+              <li key={row.id}>
+                <div className="usage-key-heading">
+                  <strong>{keys[row.id] ?? tr("未知 Key")}</strong>
+                  <span className="tabular-nums">{tr("{0} 次", [integer.format(total(row))])} · {rate(row)}</span>
+                </div>
+                <dl className="usage-key-models">
+                  {models.map((name) => (
+                    <div key={name}>
+                      <dt>{name}</dt>
+                      <dd className="tabular-nums">{integer.format(row.models[name])}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul> : <p className="usage-key-empty">{isLoading ? tr("加载中…") : error ? tr("统计暂不可用") : tr("此范围内暂无调用记录")}</p>
+        ) : <AdminList label={tr("按 Key 统计")} columns={columns} rows={rows} rowKey={(row) => row.id}
           loading={isLoading} emptyMessage={error ? tr("统计暂不可用") : tr("此范围内暂无调用记录")}
           renderCells={(row) => <>
             <TableCell className="truncate font-medium" title={keys[row.id]}>{keys[row.id] ?? tr("未知 Key")}</TableCell>
             {models.map((name) => <TableCell key={name} className="tabular-nums">{integer.format(row.models[name])}</TableCell>)}
             <TableCell className="tabular-nums">{integer.format(total(row))}</TableCell>
             <TableCell className="tabular-nums">{rate(row)}</TableCell>
-          </>} />
+          </>} />}
       </section>
     </section>
   );

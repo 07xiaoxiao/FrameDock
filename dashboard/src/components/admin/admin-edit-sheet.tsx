@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { FileText, SquarePen, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import "./admin-edit-sheet.css";
 
 type AdminEditSheetProps = {
@@ -12,13 +13,14 @@ type AdminEditSheetProps = {
   finalFocus?: ComponentProps<typeof SheetContent>["finalFocus"];
   wide?: boolean;
   viewOnly?: boolean;
+  className?: string;
   children: ReactNode;
 };
 
-export function AdminEditSheet({ title, description, saving, finalFocus, wide, viewOnly, children }: AdminEditSheetProps) {
+export function AdminEditSheet({ title, description, saving, finalFocus, wide, viewOnly, className, children }: AdminEditSheetProps) {
   const Icon = viewOnly ? FileText : SquarePen;
   return (
-    <SheetContent className={wide ? "admin-edit-sheet admin-edit-sheet-wide" : "admin-edit-sheet"} overlayClassName="admin-edit-sheet-overlay"
+    <SheetContent className={cn("admin-edit-sheet", wide && "admin-edit-sheet-wide", className)} overlayClassName="admin-edit-sheet-overlay"
       showCloseButton={false} finalFocus={finalFocus}>
       <SheetHeader className="flex-row items-center justify-between gap-3 px-5 py-3">
         <SheetTitle className="flex items-center gap-2 font-semibold">

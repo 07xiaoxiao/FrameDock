@@ -55,7 +55,7 @@ export function DashboardSearch({ menu }: { menu: MenuItem[] }) {
 
   return (
     <div className="relative w-full">
-      <div className="flex items-center relative w-xs mx-auto ">
+      <div className="relative mx-auto flex w-full items-center">
         <SearchIcon size={16}
           className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
         />

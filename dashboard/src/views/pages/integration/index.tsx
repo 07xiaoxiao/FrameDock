@@ -113,17 +113,17 @@ export default function IntegrationPage() {
               <h2 id="integration-steps" className="guide-panel-heading">{tr("首次接入")}</h2>
               <ol className="guide-steps">
                 <li>
-                  <span className="guide-step-number" aria-hidden="true">01</span>
+                  <span className="guide-step-number" aria-hidden="true"><span className="guide-step-leading-zero">0</span>1</span>
                   <div><strong>{tr("导入 Muse 账号")}</strong>
                     <Link to="/admin/accounts" className="guide-step-link">{tr("在账号管理中完成登录")}</Link>
                   </div>
                 </li>
                 <li>
-                  <span className="guide-step-number" aria-hidden="true">02</span>
+                  <span className="guide-step-number" aria-hidden="true"><span className="guide-step-leading-zero">0</span>2</span>
                   <div><strong>{tr("配置客户端")}</strong><p>{tr("选择 OpenAI 兼容接口，填入接入参数")}</p></div>
                 </li>
                 <li>
-                  <span className="guide-step-number" aria-hidden="true">03</span>
+                  <span className="guide-step-number" aria-hidden="true"><span className="guide-step-leading-zero">0</span>3</span>
                   <div><strong>{tr("测试连接")}</strong><p>{tr("确认能获取模型列表")}</p></div>
                 </li>
               </ol>
@@ -157,16 +157,26 @@ export default function IntegrationPage() {
         <TabsContent value="endpoints">
           <div className="guide-detail">
             <p className="text-sm text-muted-foreground">{tr("请求携带")} <code>Authorization: Bearer &lt;API Key&gt;</code>{tr("。创建视频任务后，用返回的")} <code>task_id</code> {tr("查询结果。")} </p>
-            <AdminList label={tr("FrameDock 接口")} columns={columns} rows={endpoints}
-              className="min-w-[440px]" rowKey={(item) => item.path} emptyMessage={tr("暂无接口")}
-              renderCells={(item) => (
-                <>
-                  <TableCell className="pl-4! font-medium">{item.name}</TableCell>
-                  <TableCell className="font-mono text-muted-foreground">{item.method}</TableCell>
-                  <TableCell><code>{item.path}</code></TableCell>
-                </>
-              )}
-            />
+            <ul className="guide-endpoint-list" aria-label={tr("FrameDock 接口")}>
+              {endpoints.map(({ name, method, path }) => (
+                <li key={path}>
+                  <strong>{name}</strong>
+                  <code><span>{method}</span> {path}</code>
+                </li>
+              ))}
+            </ul>
+            <div className="guide-endpoint-table">
+              <AdminList label={tr("FrameDock 接口")} columns={columns} rows={endpoints}
+                className="min-w-[440px]" rowKey={(item) => item.path} emptyMessage={tr("暂无接口")}
+                renderCells={(item) => (
+                  <>
+                    <TableCell className="pl-4! font-medium">{item.name}</TableCell>
+                    <TableCell className="font-mono text-muted-foreground">{item.method}</TableCell>
+                    <TableCell><code>{item.path}</code></TableCell>
+                  </>
+                )}
+              />
+            </div>
           </div>
         </TabsContent>
       </Tabs>

@@ -55,21 +55,42 @@ export function AdminListToolbar({
 }
 
 export function AdminListFilter({
-  label, allLabel, value, options, onChange,
+  label, allLabel, value, options, onChange, size,
 }: {
   label: string;
   allLabel: string;
   value: string;
   options: Record<string, string>;
   onChange: (value: string) => void;
+  size?: 'sm' | 'default';
 }) {
   return (
     <Select value={value || "all"} onValueChange={(next) => onChange(next === "all" ? "" : next ?? "")}>
-      <SelectTrigger aria-label={label} className="rounded-[3px]"><SelectValue>{value ? options[value] : allLabel}</SelectValue></SelectTrigger>
+      <SelectTrigger aria-label={label} size={size} className="rounded-[3px]"><SelectValue>{value ? options[value] : allLabel}</SelectValue></SelectTrigger>
       <SelectContent align="start" alignItemWithTrigger={false}>
         <SelectItem value="all">{allLabel}</SelectItem>
         {Object.entries(options).map(([key, name]) => <SelectItem key={key} value={key}>{name}</SelectItem>)}
       </SelectContent>
     </Select>
+  );
+}
+
+export function AdminMobilePagination({ label, page, pageCount, onPageChange, disabled }: {
+  label: string; page: number; pageCount: number; onPageChange: (page: number) => void; disabled?: boolean;
+}) {
+  if (pageCount <= 1) return null;
+  return (
+    <nav aria-label={label}
+      className="fixed inset-x-0 bottom-0 z-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-t border-border bg-background px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom,0px))] text-sm">
+      <Button type="button" size="sm" variant="outline" className="justify-self-start rounded-none"
+        disabled={disabled || page === 1} onClick={() => onPageChange(page - 1)}>
+        <ChevronLeft aria-hidden="true" />{tr("上一页")}
+      </Button>
+      <span aria-live="polite" className="tabular-nums">{formatInteger.format(page)} / {formatInteger.format(pageCount)}</span>
+      <Button type="button" size="sm" variant="outline" className="justify-self-end rounded-none"
+        disabled={disabled || page === pageCount} onClick={() => onPageChange(page + 1)}>
+        {tr("下一页")}<ChevronRight aria-hidden="true" />
+      </Button>
+    </nav>
   );
 }

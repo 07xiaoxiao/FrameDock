@@ -85,3 +85,101 @@ body:has(.client-keys-page) [data-slot="select-content"],
   padding: 12px 20px;
   background: var(--background);
 }
+
+@media (width < 80rem) {
+  .client-keys-page[data-mobile-pagination="true"] {
+    padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .key-mobile-toolbar {
+    display: grid;
+    gap: 12px;
+  }
+
+  .key-mobile-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .key-mobile-search > div { margin-bottom: 0; }
+  .key-mobile-search :is(form, label) { width: 100%; min-width: 0; }
+
+  .key-mobile-toolbar :is(form label, [data-slot="select-trigger"]) {
+    min-height: 28px;
+    max-height: 28px;
+  }
+
+  .key-mobile-filter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    scroll-margin-top: 64px;
+  }
+
+  .key-mobile-list {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .key-mobile-row {
+    display: grid;
+    gap: 10px;
+    border-top: 1px solid var(--border);
+    padding: 12px 0;
+    font-size: 14px;
+  }
+
+  .key-mobile-identity {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .key-mobile-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+
+  .key-mobile-meta code {
+    border-left: 1px solid var(--border);
+    padding-left: 10px;
+    color: var(--muted-foreground);
+  }
+
+  .key-mobile-usage {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .key-mobile-usage dt {
+    overflow-wrap: anywhere;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .key-mobile-usage dd {
+    margin: 0;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .key-mobile-last-used,
+  .key-mobile-message { color: var(--muted-foreground); font-size: 13px; }
+
+  .key-mobile-message {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    border-top: 1px solid var(--border);
+    padding: 22px 8px;
+    text-align: center;
+  }
+}

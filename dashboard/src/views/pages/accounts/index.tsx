@@ -1,12 +1,13 @@
 import { getUiLanguage, tr } from '@/context/language/locale';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CircleAlert, CircleCheck, CircleX, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import useSWR from 'swr';
 import { AdminList } from '@/components/admin/admin-list';
-import { AdminListFilter, AdminListToolbar } from '@/components/admin/admin-list-toolbar';
+import { AdminListFilter, AdminListToolbar, AdminMobilePagination } from '@/components/admin/admin-list-toolbar';
 import { Button } from '@/components/ui/button';
 import { TableCell } from '@/components/ui/table';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { museAdmin, museRequest } from '@/lib/muse-admin';
 import { ImportAccountDialog, museAccountsEndpoint, museLoginActive, museLoginEndpoint, requestMuseLogin } from './import-account-dialog';
 import { AccountActionDialog, AccountActionMenu, AccountQuotaDialog, type AccountAction, type AccountQuota } from './account-actions';
@@ -67,6 +68,10 @@ async function getAccounts(url: string): Promise<{ accounts: Account[] }> {
 }
 
 export default function AccountsPage() {
+  const mobile = useIsMobile();
+  const listStart = useRef<HTMLDivElement>(null);
+  const scrollAfterPaging = useRef(false);
+  const [expanded, setExpanded] = useState<string>();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
@@ -116,15 +121,43 @@ export default function AccountsPage() {
     (!status || accountStatus(account) === status) &&
     (accountEmail(account).toLowerCase().includes(search) || (account.remark ?? '').toLowerCase().includes(search)),
   );
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
   const offset = (currentPage - 1) * pageSize;
   const rows = filtered.slice(offset, offset + pageSize);
   const counts = { healthy: 0, pending: 0, error: 0, disabled: 0 };
   for (const account of accounts) counts[accountStatus(account)]++;
   const breakdown = displayStates.filter((state) => counts[state] > 0);
+  const emptyMessage = search || status ? tr("没有符合条件的账号") : tr("暂无 Muse 账号");
+  const canKeepalive = accounts.some((account) => account.enabled);
+
+  useLayoutEffect(() => {
+    if (!scrollAfterPaging.current) return;
+    scrollAfterPaging.current = false;
+    listStart.current?.scrollIntoView({ block: 'start' });
+  }, [currentPage]);
+
+  function changePage(next: number) {
+    scrollAfterPaging.current = mobile;
+    setPage(next);
+    setExpanded(undefined);
+  }
+
+  function openAction(name: AccountAction, account: Account) {
+    setAction({ name, account });
+    if (name === 'quota') void refreshQuota(account);
+  }
+
+  const filter = <AdminListFilter label={tr("筛选账号状态")} allLabel={tr("全部状态")} value={status} options={statusLabels}
+    onChange={(value) => { setStatus(value); setPage(1); setExpanded(undefined); }} />;
+  const addAccount = <Button className="account-add" size="sm" onClick={(event) => setTrigger(event.currentTarget)}>
+    <Plus className="size-4" />{tr("新增账号")}
+  </Button>;
+  const changeQuery = (value: string) => { setQuery(value); setPage(1); setExpanded(undefined); };
 
   return (
-    <section className="framedock-accounts" aria-label={tr("账号管理")}>
+    <section className="framedock-accounts" data-mobile-pagination={mobile && pageCount > 1}
+      aria-label={tr("账号管理")}>
       <dl className="account-summary-grid" aria-label={tr("Muse 账号统计")}>
         <div className="account-summary account-summary-total">
           <dt>{tr("账号总数")}</dt>
@@ -147,23 +180,78 @@ export default function AccountsPage() {
           </div>
         ))}
       </dl>
+      {mobile ? <>
+        <div className="account-list-controls account-mobile-toolbar">
+          <div className="account-mobile-search">
+            <AdminListToolbar searchLabel={tr("搜索邮箱或备注")} query={query} onQueryChange={changeQuery} />
+            {addAccount}
+          </div>
+          <div className="account-mobile-filter" ref={listStart}>
+            {filter}
+            {canKeepalive && !error && <Button className="account-mobile-maintenance" size="sm" variant="outline"
+              onClick={() => setAction({ name: 'all' })}>{tr("批量保活")}</Button>}
+            <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{tr("{0} 个账号", [numbers.format(filtered.length)])}</span>
+          </div>
+        </div>
+        {error ? <div className="account-mobile-message" role="alert">
+          <p>{error.message}</p>
+          <Button variant="outline" size="sm" className="rounded-none" onClick={() => void mutate()}>{tr("重试")}</Button>
+        </div> : isLoading ? <p className="account-mobile-message" role="status">{tr("正在加载")}{tr("Muse 账号列表")}…</p>
+          : rows.length === 0 ? <p className="account-mobile-message">{emptyMessage}</p>
+          : <ul className="account-mobile-list" aria-label={tr("Muse 账号列表")}>
+            {rows.map((account) => {
+              const name = accountEmail(account) || tr("未获取邮箱");
+              const state = account.checking && account.enabled ? 'checking' : accountStatus(account);
+              const quota = account.quota;
+              const showDetails = expanded === account.id;
+              return <li key={account.id}>
+                <div className="account-mobile-row">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium" title={name}>{name}</p>
+                    <div className="account-mobile-meta">
+                      <span className="inline-flex shrink-0 items-center gap-1.5">
+                        <span className="account-status-dot" data-status={state === 'checking' ? 'pending' : state} aria-hidden="true" />
+                        {state === 'checking' ? tr("检测中") : statusLabels[state]}
+                      </span>
+                      <span className="truncate text-muted-foreground">
+                        {quota?.weekly_used_pct != null ? `${tr("本周已用")} ${quota.weekly_used_pct}%`
+                          : quota?.extra_left || tr("未查询")}
+                      </span>
+                    </div>
+                    {quotaRefreshes[account.id]?.pending && <p role="status" className="text-xs text-muted-foreground">
+                      {tr("正在后台刷新额度…")}
+                    </p>}
+                  </div>
+                  <AccountActionMenu account={{ ...account, label: name }} select={(name) => openAction(name, account)}
+                    detailsExpanded={showDetails} toggleDetails={() => setExpanded(showDetails ? undefined : account.id)} />
+                </div>
+                {showDetails && <dl className="account-mobile-details">
+                  <dt>{tr("最后使用时间")}</dt><dd>{formatTime(account.last_used)}</dd>
+                  <dt>{tr("最后导入时间")}</dt><dd>{formatTime(account.last_imported_at ?? account.created_at)}</dd>
+                  <dt>{tr("额外额度")}</dt><dd>{quota?.extra_left || '—'}</dd>
+                  <dt>{tr("备注")}</dt><dd>{account.remark || '—'}</dd>
+                </dl>}
+              </li>;
+            })}
+          </ul>}
+        {!error && !isLoading && <AdminMobilePagination label={tr("账号列表分页")} page={currentPage}
+          pageCount={pageCount} onPageChange={changePage} />}
+      </> : <>
       <div className="account-list-controls flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 basis-60">
           <AdminListToolbar searchLabel={tr("搜索邮箱或备注")} query={query}
-            onQueryChange={(value) => { setQuery(value); setPage(1); }}
+            onQueryChange={changeQuery}
             paginationLabel={tr("账号列表分页")} page={currentPage} size={pageSize} total={filtered.length}
             offset={offset} visible={rows.length} disabled={isLoading} onPageChange={setPage}>
-            <AdminListFilter label={tr("筛选账号状态")} allLabel={tr("全部状态")} value={status} options={statusLabels}
-              onChange={(value) => { setStatus(value); setPage(1); }} />
+            {filter}
           </AdminListToolbar>
         </div>
-        <Button size="sm" variant="outline" onClick={() => setAction({ name: 'all' })} disabled={!accounts.some((account) => account.enabled)}>{tr("批量保活")}</Button>
-        <Button size="sm" onClick={(event) => setTrigger(event.currentTarget)}>
-          <Plus className="size-4" />{tr("新增账号")} </Button>
+        <Button size="sm" variant="outline" onClick={() => setAction({ name: 'all' })} disabled={!canKeepalive}>{tr("批量保活")}</Button>
+        {addAccount}
       </div>
       <AdminList label={tr("Muse 账号列表")} columns={columns} rows={rows} rowKey={(account) => account.id}
-        className="min-w-[980px]" loading={isLoading} errorMessage={error?.message}
-        onRetry={() => void mutate()} emptyMessage={search || status ? tr("没有符合条件的账号") : tr("暂无 Muse 账号")}
+        className="min-w-[960px]" loading={isLoading} errorMessage={error?.message}
+        onRetry={() => void mutate()} emptyMessage={emptyMessage}
         renderCells={(account) => {
           const name = accountEmail(account) || tr("未获取邮箱");
           const weeklyUsed = account.quota?.weekly_used_pct;
@@ -193,14 +281,12 @@ export default function AccountsPage() {
               <TableCell className="text-muted-foreground">{formatTime(account.last_imported_at ?? account.created_at)}</TableCell>
               <TableCell className="truncate text-muted-foreground" title={account.remark || undefined}>{account.remark || '—'}</TableCell>
               <TableCell className="text-center">
-                <AccountActionMenu account={{ ...account, label: name }} select={(actionName) => {
-                  setAction({ name: actionName, account });
-                  if (actionName === 'quota') void refreshQuota(account);
-                }} />
+                <AccountActionMenu account={{ ...account, label: name }} select={(name) => openAction(name, account)} />
               </TableCell>
             </>
           );
         }} />
+      </>}
       {quotaDialogAccount && <AccountQuotaDialog name={accountEmail(quotaDialogAccount) || tr("未获取邮箱")}
         quota={quotaDialogAccount.quota} pending={!!quotaRefreshes[quotaDialogAccount.id]?.pending}
         error={quotaRefreshes[quotaDialogAccount.id]?.error} refresh={() => void refreshQuota(quotaDialogAccount)}

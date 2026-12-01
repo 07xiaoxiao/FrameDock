@@ -224,7 +224,7 @@ body:has(.framedock-accounts) [data-slot="select-content"],
   min-width: 100px;
 }
 
-@media (min-width: 1100px) {
+@media (width >= 48rem) {
   .account-summary-grid {
     grid-template-columns: minmax(0, 1.43fr) repeat(3, minmax(0, 1fr));
   }
@@ -256,4 +256,128 @@ body:has(.framedock-accounts) [data-slot="select-content"],
     width: 20px;
     height: 20px;
   }
+}
+
+@media (width < 80rem) {
+  .framedock-accounts {
+    --account-mobile-control-height: 28px;
+  }
+
+  .account-mobile-toolbar :is(form label, [data-slot="select-trigger"], [data-slot="button"]) {
+    min-height: var(--account-mobile-control-height);
+    max-height: var(--account-mobile-control-height);
+  }
+
+  .framedock-accounts[data-mobile-pagination="true"] {
+    padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .account-summary-grid {
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+
+  .account-summary {
+    min-height: 79px;
+    gap: 8px;
+    padding-right: 36px;
+  }
+
+  .account-summary-total {
+    padding-right: 11px;
+  }
+
+  .account-summary dd {
+    gap: 10px;
+  }
+
+  .account-status-bar {
+    height: 5px;
+  }
+
+  .account-mobile-toolbar {
+    margin-bottom: 14px;
+  }
+
+  .account-mobile-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .account-mobile-search form,
+  .account-mobile-search form label {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .account-mobile-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    scroll-margin-top: 64px;
+  }
+
+  .account-mobile-list {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .account-mobile-list > li {
+    border-top: 1px solid var(--border);
+  }
+
+  .account-mobile-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    min-height: 67px;
+    gap: 8px;
+    padding: 9px 0 9px 4px;
+  }
+
+  .account-mobile-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+
+  .account-mobile-meta > :last-child {
+    border-left: 1px solid var(--border);
+    padding-left: 10px;
+  }
+
+  .account-mobile-details {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 12px;
+    margin: 0 4px 12px;
+    padding: 10px;
+    background: var(--muted);
+    font-size: 12px;
+  }
+
+  .account-mobile-details dt,
+  .account-mobile-message {
+    color: var(--muted-foreground);
+  }
+
+  .account-mobile-details dd {
+    overflow-wrap: anywhere;
+  }
+
+  .account-mobile-message {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    border-top: 1px solid var(--border);
+    padding: 28px 8px;
+    font-size: 14px;
+    text-align: center;
+  }
+
 }

@@ -36,7 +36,8 @@ const FullLayout: FC<{ sidebar?: ReactElement; header?: ReactElement }> = ({ sid
 
         {sidebar ?? <Sidebar menu={menu} />}
 
-      <SidebarInset className="outline outline-border m-2 rounded-none! overflow-hidden">
+      <SidebarInset className={cn("min-w-0 overflow-clip rounded-none! xl:m-2 xl:overflow-hidden xl:outline xl:outline-border",
+        !header && "framedock-dashboard-shell")}>
         {/* Top Header  */}
        {header ?? <Header search={<DashboardSearch menu={menu} />} profile={<ProfileMenu nickname={nickname} />} />}
 

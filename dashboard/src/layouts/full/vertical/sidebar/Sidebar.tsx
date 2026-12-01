@@ -29,7 +29,7 @@ export function DashboardSidebar({ menu, footer, menuExtra, ...props }: React.Co
             side="left"
         >
             <SidebarHeader className="p-3 group-data-[state=collapsed]:px-2.5 flex flex-row items-center justify-between border-b border-border">
-                <FullLogo />
+                <FullLogo alwaysShowName />
                 <Badge className="group-data-[state=collapsed]:hidden" variant={"secondary"}>1.0.0</Badge>
             </SidebarHeader>
 

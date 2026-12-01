@@ -7,9 +7,11 @@ import { AdminList, AdminListActions } from '@/components/admin/admin-list';
 import { MuseActionDialog } from '@/components/admin/muse-action-dialog';
 import { Button } from '@/components/ui/button';
 import { TableCell } from '@/components/ui/table';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { museRequest } from '@/lib/muse-admin';
 import { roleSettingsEndpoint as endpoint, type Role } from '@/lib/role-permissions';
 import { RoleEditSheet } from './role-edit-sheet';
+import './roles.css';
 
 const getRoles = (url: string) => museRequest<{ roles: Role[] }>(url);
 
@@ -22,11 +24,14 @@ const columns = [
 ];
 
 export default function RolesPage() {
+  const mobile = useIsMobile();
   const { data, error, isLoading, mutate } = useSWR(endpoint, getRoles);
   const { revalidate } = useRevalidator();
   const [editing, setEditing] = useState<{ role: Role; trigger: HTMLElement }>();
   const [toggling, setToggling] = useState<Role>();
   const nextStatus = toggling?.enabled ? tr("禁用") : tr("启用");
+  const roles = data?.roles ?? [];
+  const emptyMessage = tr("暂无角色");
 
   async function update(role: Role, changes: Partial<Pick<Role, 'name' | 'description' | 'enabled' | 'permissions'>>) {
     const { role: saved } = await museRequest<{ role: Role }>(endpoint + '/' + role.code, 'PATCH', changes);
@@ -36,31 +41,57 @@ export default function RolesPage() {
     if (role.code === 'admin') await revalidate();
   }
 
+  const roleStatus = (role: Role) => (
+    <span className="inline-flex shrink-0 items-center gap-2">
+      <span aria-hidden="true" className={role.enabled ? 'size-1.5 rounded-full bg-green-600' : 'size-1.5 rounded-full bg-muted-foreground'} />
+      {role.enabled ? tr("已启用") : tr("已禁用")}
+    </span>
+  );
+  const roleActions = (role: Role) => (
+    <>
+      <Button type="button" variant={mobile ? 'outline' : 'ghost'} size="sm" className="rounded-none"
+        aria-label={tr('编辑{0}', [tr(role.name)])} onClick={(event) => setEditing({ role, trigger: event.currentTarget })}>{tr("编辑")}</Button>
+      <Button type="button" variant={mobile ? 'outline' : 'ghost'} size="sm" className="rounded-none"
+        aria-label={tr(role.enabled ? '禁用{0}' : '启用{0}', [tr(role.name)])}
+        onClick={() => setToggling(role)}>{role.enabled ? tr("禁用") : tr("启用")}</Button>
+    </>
+  );
+
   return (
     <section aria-label={tr("角色管理")}>
-      <AdminList label={tr("角色列表")} columns={columns} rows={data?.roles ?? []}
+      {mobile ? (
+        error ? <div className="roles-mobile-message" role="alert">{error.message}{' '}
+          <Button size="sm" variant="outline" onClick={() => void mutate()}>{tr("重试")}</Button></div>
+          : isLoading ? <p className="roles-mobile-message" role="status">{tr("加载中…")}</p>
+          : roles.length ? <ul className="roles-mobile-list" aria-label={tr("角色列表")}>
+            {roles.map((role) => (
+              <li key={role.code}>
+                <div className="roles-mobile-heading">
+                  <strong>{tr(role.name)}</strong>
+                  <code>{role.code}</code>
+                </div>
+                <p>{tr(role.description) || '—'}</p>
+                <div className="roles-mobile-controls">
+                  {roleStatus(role)}
+                  <div className="roles-mobile-actions">{roleActions(role)}</div>
+                </div>
+              </li>
+            ))}
+          </ul> : <p className="roles-mobile-message">{emptyMessage}</p>
+      ) : <AdminList label={tr("角色列表")} columns={columns} rows={roles}
         className="min-w-[640px]" loading={isLoading} errorMessage={error?.message} onRetry={() => void mutate()}
-        rowKey={(record) => record.code} emptyMessage={tr("暂无角色")}
+        rowKey={(record) => record.code} emptyMessage={emptyMessage}
         renderCells={(role) => (
           <>
             <TableCell className="pl-4! font-medium">{tr(role.name)}</TableCell>
             <TableCell className="font-mono text-muted-foreground">{role.code}</TableCell>
             <TableCell className="whitespace-normal break-words text-muted-foreground">{tr(role.description) || '—'}</TableCell>
-            <TableCell><span className="inline-flex items-center gap-2">
-              <span aria-hidden="true" className={`size-1.5 rounded-full ${role.enabled ? 'bg-green-600' : 'bg-muted-foreground'}`} />
-              {role.enabled ? tr("已启用") : tr("已禁用")}
-            </span></TableCell>
-            <AdminListActions>
-              <Button type="button" variant="ghost" size="sm" className="rounded-none"
-                aria-label={tr('编辑{0}', [tr(role.name)])} onClick={(event) => setEditing({ role, trigger: event.currentTarget })}>{tr("编辑")}</Button>
-              <Button type="button" variant="ghost" size="sm" className="rounded-none"
-                aria-label={tr(role.enabled ? '禁用{0}' : '启用{0}', [tr(role.name)])}
-                onClick={() => setToggling(role)}>{role.enabled ? tr("禁用") : tr("启用")}</Button>
-            </AdminListActions>
+            <TableCell>{roleStatus(role)}</TableCell>
+            <AdminListActions>{roleActions(role)}</AdminListActions>
           </>
         )}
-      />
-      {editing && <RoleEditSheet role={editing.role} trigger={editing.trigger} close={() => setEditing(undefined)}
+      />}
+      {editing && <RoleEditSheet role={editing.role} trigger={editing.trigger} mobile={mobile} close={() => setEditing(undefined)}
         onSave={async (changes) => { await update(editing.role, changes); toast.success(tr("角色已更新")); }} />}
       {toggling && <MuseActionDialog title={tr(toggling.enabled ? '禁用角色' : '启用角色')}
         description={tr(toggling.enabled ? '确认禁用「{0}」角色？' : '确认启用「{0}」角色？', [tr(toggling.name)])}

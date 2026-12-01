@@ -1,9 +1,9 @@
 import { tr } from '@/context/language/locale';
 import { Ellipsis } from 'lucide-react';
 import { toast } from 'sonner';
-import { MuseActionDialog } from '@/components/admin/muse-action-dialog';
+import { MuseActionDialog, MuseActionDialogFooter } from '@/components/admin/muse-action-dialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,11 +25,17 @@ type Probe = {
   exit_ip?: string; note?: string; error?: string; refreshed?: { ok: boolean }[]; skipped_count?: number;
 };
 
-export function AccountActionMenu({ account, select }: { account: AccountTarget; select: (action: AccountAction) => void }) {
+export function AccountActionMenu({ account, select, toggleDetails, detailsExpanded }: {
+  account: AccountTarget; select: (action: AccountAction) => void; toggleDetails?: () => void; detailsExpanded?: boolean;
+}) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={account.label + tr("的操作")} />}><Ellipsis /></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={account.label + tr("的操作")}
+        className={toggleDetails ? 'justify-self-end rounded-none' : undefined} />}><Ellipsis /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="rounded-none">
+        {toggleDetails && <DropdownMenuItem onClick={toggleDetails}>
+          {detailsExpanded ? tr("收起详情") : tr("查看详情")}
+        </DropdownMenuItem>}
         {(['test', 'quota', 'keepalive', 'proxy', 'remark', 'toggle', 'cookies', 'delete'] as const).map((action) => (
           <DropdownMenuItem key={action} variant={action === 'delete' ? 'destructive' : 'default'} onClick={() => select(action)}>
             {action === 'toggle' ? (account.enabled ? tr("停用") : tr("启用")) : actions[action]}
@@ -53,7 +59,7 @@ export function AccountQuotaDialog({ name, quota, pending, error, refresh, close
   ].filter(Boolean).join('\n');
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent className="max-h-[90vh] overflow-auto rounded-none sm:max-w-xl" showCloseButton={false}>
+      <DialogContent className="max-h-[90vh] overflow-auto rounded-none max-sm:rounded-none! sm:max-w-xl" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{tr("查询额度")}</DialogTitle>
           <DialogDescription>{name}</DialogDescription>
@@ -64,10 +70,10 @@ export function AccountQuotaDialog({ name, quota, pending, error, refresh, close
         </p>}
         {pending && <p role="status" className="text-sm text-muted-foreground">{tr("正在后台刷新额度…")}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <DialogFooter>
+        <MuseActionDialogFooter>
           <Button type="button" variant="outline" className="rounded-none" onClick={close}>{tr("关闭")}</Button>
           <Button type="button" className="rounded-none" disabled={pending} onClick={refresh}>{tr("查询额度")}</Button>
-        </DialogFooter>
+        </MuseActionDialogFooter>
       </DialogContent>
     </Dialog>
   );
